@@ -1,42 +1,29 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#051112">
-  <title>千面地宫 · 失落的百工</title>
-  <link rel="preload" as="image" href="assets/title.webp">
-  <link rel="stylesheet" href="game.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>千面地宫 · 失落的百工</title>
+<meta name="theme-color" content="#040914">
+<meta name="description" content="一座可以自由漫游的像素古镇。在屋脊与地宫间寻访匠人，亲手让榫卯、青瓷与织锦重回百姓生活。">
+<link rel="icon" href="assets/portrait.webp">
+<link rel="stylesheet" href="game.css">
 </head>
 <body data-state="title">
-  <main id="screen" aria-label="千面地宫，失落的百工">
-    <canvas id="world" width="1672" height="941" aria-label="击败三座地宫的守卫，寻回榫卯、陶瓷和织锦面具"></canvas>
-    <div id="controls" hidden>
-      <button id="pause" aria-label="暂停游戏" title="暂停 Esc"></button>
-      <div id="joystick" role="group" aria-label="方向摇杆"></div>
-      <button id="dash" aria-label="闪身" title="闪身 K"></button>
-      <button id="skill" aria-label="面技" title="面技 L"></button>
-      <button id="attack" aria-label="按住连击" title="按住连击 J"></button>
-    </div>
-    <div id="veil" hidden></div>
-    <img id="art" alt="千面地宫 · 失落的百工" src="assets/title.webp" fetchpriority="high">
-    <div id="options" hidden>
-      <button id="option0"></button><button id="option1"></button>
-      <div id="explain" hidden></div>
-    </div>
-    <div id="mobileHelp" hidden>拖动摇杆移动　按住拳头追击<br>疾影闪身　旋涡施展面技</div>
-    <div id="tools" hidden>
-      <button id="mute" aria-label="关闭声音" aria-pressed="false"></button>
-      <button id="home" aria-label="回到首页"></button>
-    </div>
-    <button id="main" aria-label="进入地宫"></button>
-    <div id="notice" role="status" hidden></div>
-    <p id="live" aria-live="polite"></p>
-  </main>
-  <script src="brain.js"></script>
-  <script src="sound.js"></script>
-  <script src="combat.js"></script>
-  <script src="paint.js"></script>
-  <script src="game.js"></script>
+<main id="frame" aria-label="千面地宫 · 失落的百工">
+  <canvas width="640" height="360" aria-label="百工镇，A D 移动，空格跳跃，F 交互，M 舆图，Esc 暂停"></canvas>
+  <img id="art" src="assets/opening.webp" alt="千面地宫 · 失落的百工" draggable="false">
+  <button id="main" aria-label="进入地宫" disabled></button>
+  <div id="guide">自由探访古镇，找回匠人的手艺</div>
+</main>
+<script src="brain.js"></script>
+<script src="sound.js"></script>
+<script src="fighter.js"></script>
+<script src="monsters.js"></script>
+<script src="scenery.js"></script>
+<script src="craft.js"></script>
+<script src="world.js"></script>
+<script src="paint.js"></script>
+<script src="game.js"></script>
 </body>
 </html>

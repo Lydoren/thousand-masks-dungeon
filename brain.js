@@ -76,5 +76,32 @@
     }
   }
 
+  // A first-order transition model. Unseen contexts fall back to recent interests.
+  class KiteMind {
+    constructor() { this.history = []; }
+    learn(kind) {
+      this.history.push(kind);
+      if(this.history.length>40)this.history.shift();
+    }
+    score(kind) {
+      const h=this.history;
+      let score=0;
+      for(let i=h.length-1;i>=0;i--){
+        if(h[i]===kind)score+=.85**(h.length-1-i)*(i&&h[i-1]===h[h.length-1]?2.5:1);
+      }
+      return score;
+    }
+    choose(options,x){
+      let best,value=-Infinity;
+      for(const [it,prior] of options){
+        const interest=Math.log1p(this.score(it.type));
+        const distance=Math.abs(it.x-x);
+        const v=prior+1.65*interest-.0005*distance;
+        if(v>value){value=v;best=it;}
+      }
+      return best;
+    }
+  }
+  window.KiteMind = KiteMind;
   window.MirrorMind = MirrorMind;
 })();

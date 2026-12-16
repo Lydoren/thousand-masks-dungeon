@@ -1,241 +1,347 @@
 'use strict';
-const W=1672,H=941;
-const gold='#ffd383', ivory='#fff2d0';
-const heroFrames=[
-  [0,0,370,427,242],[448,8,428,405,239],[899,7,355,411,232],[1350,8,395,406,233],
-  [0,484,442,378,249],[448,431,405,430,241],[878,457,449,417,173],[1352,531,417,336,248]
-];
-const enemyFrames=[
-  [20,53,410,338],[469,21,388,370],[890,63,442,332],[1390,62,380,335],
-  [2,447,436,405],[456,467,416,383],[878,417,448,427],[1340,457,434,397]
-];
-const motion=matchMedia('(prefers-reduced-motion: reduce)');
-class Painter {
-  constructor(canvas,images) {
-    this.g=canvas.getContext('2d',{alpha:false});
-    this.img=images;
+const amber='#ffd16a',paper='#fff3cc',ink='#080c22';
+const btns={left:[33,320,24],right:[94,320,24],dash:[472,322,21],skill:[526,321,22],strike:[593,313,29],jump:[558,268,19]};
+const controls=[['left','A'],['right','D'],['dash','K'],['skill','L'],['strike','J'],['jump','空格']];
+const atlasPoints=[[146,177],[320,99],[495,173],[320,195],[320,281]];
+const reduce=matchMedia('(prefers-reduced-motion:reduce)');
+class Scene {
+  constructor(canvas,art) {
+    const g=this.g=canvas.getContext('2d',{alpha:false});
+    g.imageSmoothingEnabled=false;
+    this.art=art;
+    this.backdrops=[];
   }
-  ellipse(x,y,rx,ry,fill,stroke,line=2) {
+  rect(x,y,w,h,c){
+    this.g.fillStyle=c;this.g.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h));
+  }
+  text(s,x,y,size=14,c=paper,max=620,align='center'){
     const g=this.g;
-    g.beginPath();g.ellipse(x,y,rx,ry,0,0,Math.PI*2);
-    if(fill){g.fillStyle=fill;g.fill();}
-    if(stroke){g.strokeStyle=stroke;g.lineWidth=line;g.stroke();}
+    x=Math.round(x);y=Math.round(y);
+    g.font='bold '+size+'px "KaiTi","STKaiti","Microsoft YaHei",sans-serif';
+    g.textAlign=align;g.textBaseline='middle';g.lineJoin='round';
+    g.lineWidth=size>17?3:2;g.strokeStyle='#080a19';g.strokeText(s,x,y+1,max);
+    g.fillStyle=c;g.fillText(s,x,y,max);
   }
-  text(str,x,y,size,color=ivory,align='center',font='KaiTi, STKaiti, "Noto Serif CJK SC", serif') {
-    const g=this.g;
-    g.fillStyle=color;g.textBaseline='middle';g.textAlign=align;
-    g.font='bold '+size+'px '+font;g.lineWidth=Math.max(3,size/9);g.lineJoin='round';
-    g.strokeStyle='#041011cc';g.strokeText(str,x,y);
-    g.fillText(str,x,y);
-  }
-  strip(str,y,size=33,color=ivory) {
-    const g=this.g, w=Math.min(1480,str.length*size+148);
-    const fill=g.createLinearGradient((W-w)/2,0,(W+w)/2,0);
-    for(const [pos,a] of [[0,0],[.09,.85],[.5,.95],[.91,.85],[1,0]]) fill.addColorStop(pos,'rgba(4,15,15,'+a+')');
-    g.fillStyle=fill;g.fillRect((W-w)/2,y-size*.89,w,size*1.78);
-    this.text(str,W/2,y,size,color);
-  }
-  sprite(image,frame,x,y,scale,face,angle=0,blink=false) {
-    const g=this.g,[sx,sy,w,h,anchor]=frame;
-    g.save();g.translate(x,y);g.scale(face*scale,scale);g.rotate(angle);
-    const offset=-(anchor||w/2);
-    g.drawImage(image,sx,sy,w,h,offset,-h,w,h);
-    if(blink) {
-      g.globalCompositeOperation='lighter';
-      g.globalAlpha*=.76;g.drawImage(image,sx,sy,w,h,offset,-h,w,h);
+  box(x,y,w,h,c=ink,edge=amber) {
+    for(const [i,fill] of ['#040719','#8a4b20',edge,'#4d2e27',c].entries()) {
+      this.rect(x+5,y+i,w-10,h-i*2,fill);this.rect(x+i,y+5,w-i*2,h-10,fill);
     }
-    g.restore();
+    for(const dx of [x+5,x+w-11])for(const dy of [y+5,y+h-11]){
+      this.rect(dx,dy,6,6,'#96551c');this.rect(dx+1,dy+1,3,3,edge);
+    }
   }
-  player(game) {
-    const p=game.p,g=this.g;
-    const walk=p.moving?[1,2,3,2][Math.floor(p.walk*11)%4]:0;
-    const frame=p.pose?p.frame:walk;
-    this.ellipse(p.x,p.y,136,13,'#000a');
-    g.save();
-    if(p.inv&&!p.slide)g.globalAlpha=.68;
-    this.sprite(this.img.hero,heroFrames[frame],p.x,p.y+5+Math.sin(game.tick*4)*2,
-      (.61+(p.y-680)*.00032),p.face,p.pain?-.14:0,p.pain>0);
-    if(p.armor) {
-      this.ellipse(p.x,p.y-120,140,151,'#6afaff14','#affffaaf',4);
-      this.ellipse(p.x,p.y-120,146,158,null,'#abdfff65',2);
-    }
-    g.restore();
+  tag(str,x,y,w,c=amber,size=13,bg='#030b1eef'){
+    this.rect(x-w/2,y-10,w,21,bg);this.rect(x-w/2-2,y-8,2,17,bg);this.rect(x+w/2,y-8,2,17,bg);
+    this.rect(x-w/2+3,y+10,w-6,1,'#8a613d');
+    this.text(str,x,y,size,c,w-6);
   }
-  monster(m,game) {
-    const g=this.g,stage=game.stage, x=m.x,y=m.y;
-    let idx=m.boss?[4,6,7][stage]:[0,5,7][stage];
-    if(idx===0)idx=m.flash?3:m.cast?1:m.attack?2:0;
-    const frame=enemyFrames[idx];
-    const step=m.moving?Math.sin(m.walk*13):0;
-    const scale=(m.boss?385:m.elite?282:228)/frame[3]*(1+(m.y-680)*.0019);
-    const float=stage===2?23+Math.sin(game.tick*4+x/200)*11:0;
-    const bob=Math.abs(step)*11+Math.sin(game.tick*4+x/180)*2;
-    const fy=y+2-m.z-bob-float;
-    const push=m.cast?-14:m.attack?36:0;
-    g.save();
-    if(!m.hp)g.globalAlpha=m.dead/.45;
-    this.ellipse(x,y,m.boss?174:112,11,'#000a');
-    this.sprite(this.img.enemy,frame,x+push*m.face,fy,scale,-m.face,
-      !m.hp?(m.dead-.45)*1.9:m.cast?.10:m.attack?-.20:step*.055,m.flash>0);
-    if(m.enraged) {
-      const fog=g.createRadialGradient(x,y-25,1,x,y-25,209);
-      fog.addColorStop(0,'#ee27864a');fog.addColorStop(1,'#ee278600');
-      this.ellipse(x,y-25,209,204,fog);
+  circle(x,y,r,c) {
+    const g=this.g;g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fillStyle=c;g.fill();
+  }
+  field(j){
+    const g=this.g, cam=Math.round(j.camera),lift=Math.round(j.lift),t=j.t,z=j.z;
+    if(!this.backdrops[z]) {
+      const buffer=document.createElement('canvas');
+      buffer.width=640;buffer.height=360;
+      const b=buffer.getContext('2d');
+      b.drawImage(this.art[maps[z]],0,0,640,360);
+      b.fillStyle='#010f2646';b.fillRect(0,0,640,360);
+      this.backdrops[z]=buffer;
     }
-    if(!m.boss && m.hp && (m.hp<m.max||m.elite)) {
-      const at=fy-frame[3]*scale-20;
-      g.fillStyle='#100e0dda';g.fillRect(x-74,at,148,13);
-      g.fillStyle=m.elite?gold:'#ed5945';g.fillRect(x-71,at+3,142*m.hp/m.max,7);
-      if(m.elite)this.text('精英',x,at-18,25,gold);
+    const bg=this.backdrops[z];
+    // Far skyline, reflections and paving move at different speeds.
+    const tiles=(scroll,y,h,destY=y,height=h)=>{
+      const n=Math.floor(scroll/640),shift=Math.floor(scroll)-640*n;
+      for(let i=0;i<=1;i++){
+        g.save();g.translate(i*640-shift,0);
+        if((i+n)%2){g.translate(640,0);g.scale(-1,1);}
+        g.drawImage(bg,0,y,640,h,0,destY,640,height);g.restore();
+      }
+    };
+    // Keep the unique moon and fox carving ahead of the repeated architecture.
+    const scroll=z===TOWN?cam*.14:z===2||z===VAULT?(cam+640-j.area.width)*.27:cam*.30;
+    const sky=Math.round(lift*.14);
+    if(sky)this.rect(0,0,640,sky,'#060b1d');
+    tiles(scroll,0,251,sky);tiles(cam,251,109,251+sky);
+    g.save();g.translate(0,sky);
+    if(z===TOWN)drawFestival(g,j,cam);
+    for(let i=0;i<35;i++){
+      const x=(i*251+2304-cam*.65+Math.sin(i+t)*15)%670-15;
+      const y=232-(i*109+t*(i%7+5))%189;
+      this.rect(x,y,i%3===0?2:1,2,i%3===0?'#fff7bdbb':'#9dffe38c');
     }
-    if(m.lock) {
-      g.strokeStyle='#a4fff1'; g.lineWidth=7;
-      for(let n=-1;n<=1;n+=2) {
-        g.beginPath();g.moveTo(x-77*n,y-9);g.lineTo(x+77*n,y-158);g.stroke();
+    this.rect(0,250,640,2,'#140f23c0');
+    for(let i=0;i<15;i++) {
+      const x=(i*107+2400-cam*.3+Math.sin(i+t*2)*3)%655;
+      this.rect(x,226+i%6*4,2+(i%6),1,i%2?'#f9d66799':'#8ceeff9c');
+    }
+    g.translate(-cam,lift-sky);
+    if(!reduce.matches&&j.shake>0)g.translate(Math.round(j.shake*Math.cos(j.t*201)),Math.round(j.shake*Math.sin(j.t*175)));
+    for(const a of j.area.platforms){
+      if(a.left>cam+640||a.right<cam)continue;
+      const w=a.right-a.left,x=a.left,y=a.y;
+      for(const dx of [x+18,x+w-20]) {
+        this.rect(dx-5,y,10,280-y,'#121029');
+        this.rect(dx-3,y,5,278-y,'#724032');this.rect(dx-3,y+14,1,262-y,'#f39952');
+        this.rect(dx-7,y+18,14,4,'#301836');this.rect(dx-6,y+18,12,1,amber);
+        this.rect(dx-8,270,16,9,'#212339');this.rect(dx-6,270,12,2,'#858391');
+      }
+      this.rect(x-3,y,w+6,14,'#110f27');this.rect(x-1,y+1,w+2,3,'#ffc55f');this.rect(x,y+4,w,6,'#913e2c');
+      for(let k=0;k<w-6;k+=13){
+        this.rect(x+3+k,y+5,6,4,'#54212d');this.rect(x+4+k,y+6,3,2,'#dc8549');
+        this.rect(x+k,y-3,12,3,'#15132c');this.rect(x+k+1,y-2,10,2,'#497086');this.rect(x+k+2,y-2,8,1,'#9dbfc0');
+      }
+      for(const side of [x-5,x+w-5]){
+        this.rect(side,y-5,10,15,ink);this.rect(side+1,y-4,8,12,'#cc7d33');this.rect(side+2,y-4,6,2,amber);
+        this.rect(side+3,y,4,5,'#652632');this.rect(side+4,y+1,2,2,paper);
       }
     }
-    g.restore();
-  }
-  danger(m) {
-    const g=this.g,c=m.cast,t=1-c.t/c.total;
-    const color=c.echo?'#ffa0ff':'#ff6342';
-    this.ellipse(c.x,c.y,c.rx,c.ry,'#ec231b60',color,5);
-    this.ellipse(c.x,c.y,c.rx*t,c.ry*t,'#ff69316e','#ffddb3',2);
-    if(c.echo) {
-      g.save();g.globalAlpha=.5;
-      this.sprite(this.img.hero,heroFrames[{strike:4,dash:7,skill:5}[c.action]],
-        m.x+m.face*140,m.y-34,.65,m.face);
+    for(const it of j.area.list) {
+      if(it.x<cam-85||it.x>cam+725||it.type==='part'&&j.data.items.includes(it.stage))continue;
+      const on=it.type==='lamp'?j.data.lights.includes(z+'-'+it.x):j.opened(it);
+      g.save();g.translate(it.x,it.y);
+      const active=j.near===it;
+      const front=it.type==='student'||it.type==='npc'||it.type==='part'||it.type==='chest';
+      if(!front)drawProp(g,it.type,it.stage,on,t);
+      const top={gate:it.y<170?67:125,shop:107,part:46}[it.type];
+      if(it.type==='gate'||it.type==='shop'&&!on||it.type==='part'&&!active){
+        const label=it.type==='gate'?places[it.stage]:it.type==='part'?goods[z]:['水车','古窑','织机'][it.stage];
+        this.tag(label,0,-top,label.length*12+16,on?amber:'#e1d9b9',12);
+      }
+      if(!front&&active) {
+        const py=-(top||40)-(active&&['gate','part','shop'].includes(it.type)?21:7)+Math.sin(t*5)*2;
+        const c=active?'#fff9c5':amber;
+        this.rect(-6,py,13,3,c);this.rect(-4,py+3,9,2,c);this.rect(-2,py+5,5,2,c);
+      }
       g.restore();
     }
+    for(const m of j.mobs)if(m.wind) {
+      const w=m.wind;
+      const c=w.echo?'#f282ff':'#ff5532';
+      this.rect(w.x-w.rx,258,w.rx*2,25,c+'66');
+      this.rect(w.x-w.rx,282,w.rx*2,2,c);
+      this.rect(w.x-w.rx,278,w.rx*2*Math.min(1,m.phase),3,paper);
+      if(w.echo){
+        g.save();g.globalAlpha=.38;g.translate(Math.round(m.x+m.face*56),GROUND);
+        g.scale(m.face,1);drawFighter(g,{action:w.move,phase:m.phase*.32,seq:0},t);g.restore();
+      }
+    }
+    for(const f of j.fx)if(f.kind==='trail')this.effect(f,t);
+    for(const m of j.mobs){
+      if(m.x<cam-140||m.x>cam+780)continue;
+      const x=Math.round(m.x),y=Math.round(m.y);
+      this.rect(x-21,GROUND-1,42,4,'#09081899');
+      g.save();g.translate(x,y);g.scale(m.face,1);
+      if(m.dead)g.globalAlpha=m.dead/.48;
+      drawMonster(g,m,t+m.id*.46);
+      if(m.hit>.06){g.globalAlpha=.5;g.globalCompositeOperation='lighter';drawMonster(g,m,t);}
+      g.restore();
+      if(m.lock)this.tag('锁',x,y-77,22,'#6bffe5');
+      if(m.hp&&m.show>0&&!m.boss){
+        this.rect(x-19,y-82,38,5,ink);this.rect(x-18,y-81,36*m.hp/m.max,3,'#fe5a47');
+      }
+    }
+    const p=j.p;
+    this.rect(p.x-22,p.grounded?p.y:GROUND,44,4,'#09081899');
+    g.save();g.translate(Math.round(p.x),Math.round(p.y));g.scale(p.face,1);
+    if(p.inv&&p.inv<.45&&p.action!=='dash'&&Math.floor(p.inv*18)%2)g.globalAlpha=.65;
+    drawFighter(g,p,t,j.data.mask);
+    g.restore();
+    for(const it of j.area.list){
+      if(it.x<cam-48||it.x>cam+688)continue;
+      const {type,stage}=it;
+      const child=type==='student',npc=type==='npc',part=type==='part',chest=type==='chest';
+      if(!(child||npc||chest||part)||part&&j.data.items.includes(stage))continue;
+      const on=child?j.data.taught.includes(stage):j.opened(it);
+      const active=j.near===it;
+      g.save();g.translate(it.x,it.y);
+      if(npc||child){
+        if(p.x<it.x)g.scale(-1,1);
+        if(!child)g.scale(1.18,1.18);
+        drawProp(g,'npc',child?3:stage,on,t);
+        if(child)this.rect(-7,-33,14,3,accents[stage]);
+      }else drawProp(g,type,stage,on,t);
+      if((active||npc||child&&!on||chest&&!on)&&!j.guide){
+        const h=part||chest?43:child?53:stage===3?61:80;
+        const py=-h+Math.sin(t*5)*2,c=active?'#fff9c5':amber;
+        this.rect(-6,py,13,3,c);this.rect(-4,py+3,9,2,c);this.rect(-2,py+5,5,2,c);
+      }
+      g.restore();
+    }
+    if(j.guide&&j.near!==j.guide.target)this.kite(j);
+    if(p.shield){g.strokeStyle='#94f6ff';g.lineWidth=2;g.beginPath();g.arc(p.x,p.y-42,51,0,Math.PI*2);g.stroke();}
+    for(const f of j.fx)if(f.kind!=='trail')this.effect(f,t);
+    g.restore();
   }
-  effect(f) {
-    const g=this.g,a=f.t/f.total,t=1-a,b=f.total-f.t;
-    g.save();g.translate(f.x,f.y);g.globalAlpha=Math.min(1,2.1*a);
-    if(f.type==='label') this.text(f.str,0,-t*111,f.size,f.color);
-    if(f.type==='trail') {
-      g.globalAlpha=.31*a;this.sprite(this.img.hero,heroFrames[7],0,0,.61,f.face);
-    }
-    if(f.type==='spark') {
-      g.translate(f.vx*b,f.vy*b+350*b*b);g.rotate(Math.atan2(f.vy,f.vx));
-      g.fillStyle=f.vy>0?gold:f.color;g.fillRect(-25*a,-2,47*a,5*a);
-    }
-    if(f.type==='arc') {
-      g.scale(f.face,1);g.translate(16,-136);g.rotate([-.25,-.86,.20][f.seq]);
-      g.globalCompositeOperation='lighter';
-      const reach=(f.seq===2?335:267)+t*38;
-      const wind=g.createLinearGradient(-24,0,reach,0);
-      wind.addColorStop(0,'#ffc35500');wind.addColorStop(.72,'#ffa42870');wind.addColorStop(1,'#ffe3a8ec');
-      g.scale(1,f.seq===1?-1:1);g.rotate(t*.42);
-      g.fillStyle=wind;
-      g.beginPath();g.moveTo(-12,-134);
-      g.bezierCurveTo(190,-161,reach+95,-38,reach-65,109);
-      g.bezierCurveTo(reach+38,-16,155,-149,-12,-134);g.fill();
-      g.strokeStyle=wind;
-      for(let j=0;j<4;j++) {
-        g.lineWidth=(j%2?1.4:3.5)*a;
-        g.beginPath();g.moveTo(69+j*7,-119-j*9);
-        g.bezierCurveTo(215,-117-j*4,reach+42+j*14,-8,reach-53,63+j*15);g.stroke();
+  kite(j){
+    const {x,y,left,target}=j.guide,t=j.t,g=this.g;
+    const dir=target.x<j.p.x?-1:1;
+    g.save();g.translate(Math.round(x),Math.round(y+Math.sin(t*4)*5));g.scale(dir,1);
+    g.globalAlpha=Math.min(1,left*2);
+    for(const s of [-1,1]){
+      for(let a=0;a<31;a++){
+        const u=a/31;
+        this.rect(-6-a,Math.sin(a*.29-t*9)*3+u*13+3*s,2,2,s===1?amber:'#f05138');
+      }
+      const h=Math.round(14+Math.sin(t*12)*3);
+      for(let a=0;a<h;a++){
+        const w=12-Math.floor(a*9/h),offset=5-a-w;
+        this.rect(offset-1,a*s,w+2,1,ink);
+        this.rect(offset,a*s,w,1,a<3?'#ef6337':a<h-3?'#ffda6a':'#38cdb2');
+        this.rect(offset+3,a*s,2,1,paper);
       }
     }
-    if(f.type==='blast'||f.type==='burst') {
-      const r=(f.rx||172)*(.35+t);
-      this.ellipse(0,0,r,(f.ry||158)*(.35+t),f.color+'32',f.color,11*a);
-      for(let i=0;i<15;i++){
-        g.rotate(2.4);g.fillStyle=i%2?ivory:f.color;g.fillRect(r*.5,-3,100*a,6*a);
+    this.rect(-7,-3,19,7,ink);this.rect(-7,-2,17,5,'#44f3d5');
+    this.rect(6,-3,5,4,paper);this.rect(8,-2,2,2,ink);this.rect(11,0,4,2,amber);
+    g.restore();
+  }
+  effect(f,time) {
+    const g=this.g,k=f.t/f.total;
+    g.save();g.translate(Math.round(f.x),Math.round(f.y));
+    if(f.kind==='spark') {
+      g.globalAlpha=Math.min(1,f.t*5);
+      this.rect(0,0,3,2,f.c);this.rect(1,-1,1,4,paper);
+    }else if(f.kind==='trail'){
+      g.globalAlpha=.27*k;g.scale(f.face,1);drawFighter(g,{action:'dash',phase:1-k},time);
+    }else if(f.kind==='number'){
+      g.globalAlpha=Math.min(1,k*2);this.text(f.damage,0,(k-1)*42,18,f.damage>30?amber:paper);
+    }else if(f.kind==='swipe'){
+      g.scale(f.face,1);g.globalAlpha=Math.min(1,k*2);
+      const color=['#ffb844','#77ffff','#ffd888'][f.seq];
+      for(let i=0;i<43;i++){
+        const a=i*.054-1.05+(f.seq===1?-.51:.01)+(1-k)*.36;
+        const r=48+f.seq*9+14*(1-k);
+        this.rect(Math.cos(a)*r,Math.sin(a)*r*.81,1+5*Math.sin(i/43*Math.PI),3,color);
+        this.rect(Math.cos(a)*(r+3),Math.sin(a)*r*.81,2,2,'#ffffec');
       }
-    }
-    if(f.type==='craft') {
-      g.globalCompositeOperation='lighter';
-      g.lineWidth=6*a;g.strokeStyle=f.color;
-      const r=115+560*Math.sqrt(t);
-      this.ellipse(0,0,r,r*.32,f.color+'19',f.color,7*a);
-      this.ellipse(0,0,r*.83,r*.28,null,ivory,3*a);
-      if(f.stage===0) {
-        g.scale(1,.35);g.rotate(t*2);
-        for(let i=0;i<24;i++) {
-          g.rotate(Math.PI/12);g.strokeRect(-17,r*.79,34,75);
-        }
-      } else if(f.stage===1) {
-        for(let i=0;i<17;i++) {
-          const x=Math.sin(i*7)*r;
-          g.fillStyle=i%2?f.color+'71':'#ffa3669c';
-          g.beginPath();g.moveTo(x-27,0);g.lineTo(x,-(70+(i%5)*65)*a);g.lineTo(x+15,0);g.fill();
-        }
-      } else {
-        for(let i=-7;i<=7;i++) {
-          g.strokeStyle=i%2?gold:f.color;g.lineWidth=2+3*a;
-          g.beginPath();g.moveTo(-1750,-200+i*27);g.lineTo(1750,-170-i*27);g.stroke();
-          g.beginPath();g.moveTo(i*155,-880);g.lineTo(i*165+260,200);g.stroke();
-        }
+    }else if(f.kind==='blast'){
+      g.globalAlpha=k;
+      for(let n=-f.rx;n<f.rx;n+=5)this.rect(n,0,4,-(1+Math.cos(n))*(1-k)*45,f.echo?'#f282ff':'#ff8434');
+    }else if(f.kind==='wave'){
+      const r=210*(1-k),color=accents[f.mask]||'#7ffaff';g.globalAlpha=Math.min(1,k*2);
+      if(f.mask===2)for(let i=-3;i<=3;i++){
+        g.strokeStyle=i%2?'#ffe7a8':'#ff75ca';g.lineWidth=2;g.beginPath();g.moveTo(-325,i*18);g.lineTo(325,-i*18);g.stroke();
+      }
+      else for(let n=0;n<90;n++){
+        const a=n*Math.PI/45;this.rect(Math.cos(a)*r,Math.sin(a)*r*.35+16,4,3,color);
+        if(n%4===0)this.rect(Math.cos(a)*r*.86,Math.sin(a)*r*.29+12,6,f.mask===1?-45*k:-9,amber);
       }
     }
     g.restore();
   }
-  hud(game,input) {
-    const g=this.g,p=game.p,background=this.img[game.hall.id];
-    // Redraw the interactive parts of the painted HUD above characters.
-    for(const [x,y,r] of [[142,786,116],[1242,822,66],[1392,822,66],[1562,812,91]]) {
-      g.save();g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.clip();
-      g.drawImage(background,0,0,W,H);g.restore();
-    }
-    const life=clamp(game.hp/game.max,0,1);
-    g.fillStyle='#231614';g.fillRect(156+life*377,47,(1-life)*377,18);
-    g.fillStyle='#092121';g.fillRect(156+195*(1-p.skill/game.cooldown()),75,195*p.skill/game.cooldown(),14);
-    if(input.joy) {
-      this.ellipse(142,786,36,36,'#2a2620');
-      this.ellipse(142+input.x*71,786+input.y*71,34,34,'#b28c56','#ffeab2',3);
-    }
-    for(const [x,remaining] of [[1242,p.dash],[1392,p.skill]])if(remaining>0){
-      this.ellipse(x,822,60,60,'#000b');
-      this.text(remaining.toFixed(1),x,822,40,ivory,'center','Georgia,serif');
-    }
-    if(!game.awaitMove) {
-      this.text(['前殿','内坊','镇守'][game.room]+'  '+(game.room+1)+' / 3',171,126,27,gold,'left');
-      if(game.combo>=2) this.text(game.combo+' 连击',1605,176,48,gold,'right');
-    }
-    const boss=game.mobs.find(m=>m.boss);
+  hud(j,input,mobile) {
+    const g=this.g,p=j.p,d=j.data;
+    const boss=j.mobs.find(m=>m.boss&&m.hp&&Math.abs(m.x-p.x)<276);
+    this.box(23,10,157,21);this.rect(55,16,117*j.hp/j.max,9,'#e13037');this.rect(55,16,117*j.hp/j.max,3,'#ff7361');
+    this.rect(48,32,105,11,'#100f21');this.rect(49,33,103,9,'#c67b29');this.rect(50,34,101,7,ink);
+    this.rect(51,35,99*(1-p.cd/(4.2-d.perfect.length*.25)),5,'#44f8cd');
+    g.drawImage(this.art.portrait,6,5,51,48);
+    if(d.mask!==-1)this.text(skills[d.mask],58,52,12,amber,92,'left');
+    this.box(253,5,134,33,'#231228');
+    this.text(places[j.z],320,22,20,amber);
+    this.box(425,8,80,30,j.guide?'#254b57':ink);this.text(mobile?'纸鸢':'R 纸鸢',465,24,15,amber);
+    this.box(513,8,74,30);this.text(mobile?'舆图':'M 舆图',550,24,15);
+    this.box(593,8,38,31);this.rect(605,16,4,14,amber);this.rect(615,16,4,14,amber);
+    const message=this.hint(j);
     if(boss) {
-      const color=boss.enraged?'#e261ad':'#f15931';
-      this.text(game.hall.boss+(boss.enraged?' · 照影':''),836,118,31);
-      g.fillStyle='#10090c';g.fillRect(541,143,590,16);
-      g.fillStyle=color;g.fillRect(544,146,584*boss.hp/boss.max,10);
-      if(game.aiTimer>0)this.strip(game.aiText,200,34,'#ffd1fa');
+      this.tag(beasts[j.z],320,53,112);
+      this.rect(220,65,200,6,ink);this.rect(221,66,198*boss.hp/boss.max,4,'#fa4b62');
+      if(j.echoTime>0)this.tag(j.echo,320,83,201,'#ffd3fa');
+    }else if(message)this.tag(message,320,55,Math.min(450,message.length*13+28),j.tipTime>0?amber:paper,13);
+    if(j.combo>1&&j.chainTime>0)this.text(j.combo+' 连击',587,68,18,amber);
+    if(!mobile){
+      this.tag('A D 移动    空格 跳跃    J 连击    K 闪身    L 面技',320,342,378,'#ffeabe',12);
     }
-    if(game.awaitMove) {
-      this.strip('击退守卫，寻回三张百工面具',202,38,gold);
-      const mobile=matchMedia('(pointer: coarse)').matches;
-      this.strip(mobile?'摇杆移动　按住拳头连击':'WASD 移动　长按 J 追击',805,35);
-      this.strip(mobile?'疾影闪身　旋涡施展面技':'K 闪身　L 面技　Esc 暂停',869,31,gold);
-    } else if(game.intro>0) {
-      if(game.room===0&&game.stage>0) this.strip(game.stage===1?'木面相助 · 面技能定住守卫':'瓷面相助 · 开局获得釉甲',199,32);
-      const lines=game.note.split('　');
-      lines.forEach((line,i)=>this.strip(line,857+(i-lines.length+1)*57,32,gold));
-    }
-    else if(game.room===2) this.strip('照影所学 · '+game.ai.style(),854,31,'#ffdbb2');
-    else this.strip(game.hall.move+' · '+['锁住群敌','瓷甲护身','锦线连击'][game.stage],861,29,gold);
-    if(p.pain) {
-      const fill=g.createRadialGradient(W/2,H/2,210,W/2,H/2,905);
-      fill.addColorStop(0,'#cc1a0900');fill.addColorStop(1,'#de27097b');
-      g.fillStyle=fill;g.fillRect(0,0,W,H);
-    }
-  }
-  draw(game,input) {
-    const g=this.g;
-    g.drawImage(this.img[game.hall.id],0,0,W,H);
-    g.save();
-    if(!motion.matches && game.shake)g.translate(game.shake*Math.sin(game.tick*118),game.shake*Math.cos(game.tick*109)*.75);
-    if(!motion.matches) {
-      for(let i=1;i<44;i++) {
-        const x=(i*391+game.tick*(11+i%25))%W, y=590-(i*231+game.tick*(23+i%47))%585;
-        g.fillStyle='rgba(255,215,135,'+(.36+.27*Math.sin(game.tick*2+i))+')';g.fillRect(x,y,i%4+1,i%4+1);
+    if(mobile)for(const [key] of controls){
+      const [x,y,r]=btns[key],held=input[key];
+      this.circle(x,y,r+2,'#09061be6');this.circle(x,y,r,held?'#fff6b5':'#ffce66');
+      this.circle(x,y,r-2,held?'#bc4c26':'#111329ed');
+      const col=held?paper:amber;
+      if(key==='left'||key==='right'||key==='jump'){
+        g.save();g.translate(x,y);g.rotate(key==='left'?Math.PI:key==='jump'?-Math.PI/2:0);
+        for(let n=-9;n<=9;n++)this.rect(5-Math.abs(n),n,5,2,col);
+        g.restore();
+      }else if(key==='skill'){
+        if(p.cd)this.text(p.cd.toFixed(1),x,y,15);
+        else for(let i=0;i<75;i++)this.rect(x+Math.cos(i*.15)*i*.165-1,y+Math.sin(i*.15)*i*.165-1,3,3,col);
+      }else if(key==='dash'){
+        if(p.dash)this.text(p.dash.toFixed(1),x,y,14);
+        else for(let n=-9;n<=9;n++){this.rect(x+2-Math.abs(n)*.7,y+n,4,2,col);this.rect(x+10-Math.abs(n)*.7,y+n,4,2,col);}
+      }else{
+        g.save();g.translate(x,y);g.rotate(.55);
+        for(let n=0;n<4;n++)this.rect(n*6-12,-12+(n%3===0?2:0),5,11,col);
+        this.rect(-10,0,21,7,col);this.rect(-8,7,17,6,col);this.rect(-13,-4,6,9,col);
+        g.restore();
       }
     }
-    for(const m of game.mobs)if(m.cast)this.danger(m);
-    for(const f of game.effects)if(f.type==='trail')this.effect(f);
-    const cast=[game.p,...game.mobs].sort((a,b)=>a.y-b.y);
-    for(const item of cast)if(item===game.p)this.player(game);else this.monster(item,game);
-    for(const f of game.effects)if(f.type!=='trail')this.effect(f);
-    g.restore();
-    this.hud(game,input);
+    if(j.near){
+      const label=(mobile?'触碰 · ':'F  ')+j.caption(j.near);
+      this.box(242,mobile?300:289,156,32,'#811c21');
+      this.text(label,320,mobile?316:305,15,paper,136);
+    }else if(!mobile&&j.z===TOWN&&j.time<7)this.tag('F 交谈 / 进门     M 查看舆图',320,308,202);
+    if(j.fade>0)this.rect(0,0,640,360,'rgba(7,11,30,'+j.fade*2.5+')');
+  }
+  hint(j) {
+    if(j.tipTime>0)return j.tip;
+    if(j.guide){
+      const it=j.guide.target;
+      const way=Math.abs(it.x-j.p.x)<53?(it.y<j.p.y?'往上跳':it.y>j.p.y?'在下方':'就在这里'):it.x>j.p.x?'向东 →':'← 向西';
+      return '纸鸢引路 · '+j.caption(it)+'  '+way;
+    }
+    const d=j.data,z=j.z;
+    if(z===TOWN){
+      if(d.fixed.length===3)return '三坊灯火已亮，找小满看灯';
+      if(j.time<7)return '走近小满交谈，或任选一座门去探访';
+      if(d.fixed.length)return '工坊 '+d.fixed.length+'/3  ·  将手记带给工坊旁的学徒';
+      return '点纸鸢问路 · 也可以跳上屋顶看看';
+    }
+    if(z===VAULT)return '屋脊有旧匣 · 三扇暗门通往工坊';
+    if(d.fixed.includes(z))return '工坊已亮 · 东边有守护兽与山道';
+    if(d.items.includes(z))return ['往东修好水车','带青釉石回西边古窑','带彩丝梭回西边织机'][z];
+    return j.time<6?'可跳上木台，也可越过守卫':'寻访'+keepers[z]+' · 找回'+goods[z];
+  }
+  panel(state,j,talk,perfect,mobile){
+    const g=this.g;
+    if(state!=='talk')this.rect(0,0,640,360,'#010421af');
+    if(state==='atlas') {
+      g.drawImage(this.art.atlas,72,40,496,278);
+      const [x,y]=atlasPoints[j.z];
+      this.tag('所在',x+51,y-24,44,'#8bffe5',12);
+      for(const [i,[a,b]] of atlasPoints.entries()){
+        if(i===4&&!j.data.seen.includes(4))this.tag('未发现',a,b+19,62,'#c8bddb',11);
+        if(!mobile)this.tag(i+1,a-38,b+19,16);
+        if(j.data.fixed.includes(i))this.tag('亮',a+36,b+19,21);
+      }
+      this.text('点选地点    工坊 '+j.data.fixed.length+'/3   手记 '+j.data.memo.length+'/5   传艺 '+j.data.taught.length+'/3   兽印 '+j.data.boss.length+'/3',320,333,14);
+      this.tag('返回',599,24,59);
+    }
+    if(state==='talk'){
+      this.box(7,249,626,104,'#081333');
+      g.save();g.translate(63,345);g.scale(1.5,1.5);drawProp(g,'npc',Math.min(3,talk.stage),true,j.t);g.restore();
+      this.text(talk.author,114,270,18,amber,430,'left');
+      talk.lines.forEach((s,i)=>this.text(s,114,297+i*23,15,paper,470,'left'));
+      this.text('▼',610,330,15,amber);
+    }
+    if(state==='reward') {
+      this.box(139,35,362,282,'#071026');
+      this.box(228,29,184,40,'#811525');
+      this.text(['榫卯归位','陶瓷归位','织锦归位'][j.z],320,49,23,amber);
+      g.drawImage(this.art.masks,j.z*224,0,224,224,246,71,148,148);
+      this.text(['榫卯相扣，水车重转','窑火复燃，青瓷出窑','经纬重连，锦绣归乡'][j.z],320,224,18);
+      this.text((perfect?'巧夺天工 · ':'')+skills[j.z]+'已习得，密道已通',320,249,14,amber);
+      this.box(214,267,212,39,'#941822');this.text('继续探索',320,286,19);
+    }
+    if(state==='defeat'||state==='pause') {
+      this.box(155,65,330,230);
+      this.text(state==='pause'?'暂 歇':'歇一歇',320,102,27,amber);
+      const info=state==='defeat'?['守卫可以绕过，手艺和发现仍保留','回到入口，恢复全部体力']:mobile?
+        ['左右移动，按 ↑ 起跳，靠近后点交互','拳头连击，双箭头闪身，旋涡施展面技']:
+        ['A D 移动　空格起跳　S 下落　F 交互','J 连击　K 闪身　L 面技　M 舆图'];
+      info.forEach((s,i)=>this.text(s,320,141+i*24,14,paper,302));
+      if(state==='pause')this.text(mobile?'点纸鸢问路，再点一次更换去处':'R 纸鸢问路，再按一次更换去处',320,185,12,amber);
+      this.tag(this.muted?'开声音':'静音',246,207,75);this.tag('回到首页',384,207,88);
+      this.box(226,240,188,39,'#8f1620');
+      this.text(state==='pause'?'继续探索':'返回入口',320,260,18);
+    }
   }
 }

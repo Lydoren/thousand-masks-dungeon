@@ -1,231 +1,217 @@
 'use strict';
 (() => {
-  const $=id=>document.getElementById(id);
-  const screen=$('screen'), art=$('art'), main=$('main'), notice=$('notice');
-  const images={}, keys=new Set(), held=new Map(), input={x:0,y:0,hit:false,joy:false};
-  const painter=new Painter($('world'),images);
-  let state='title', game, last=0, muted=false, rotated=false, drag=null, tapped=0, waiting=false;
-  function layout() {
-    const w=document.documentElement.clientWidth,h=document.documentElement.clientHeight;
+  const frame=document.getElementById('frame'),canvas=frame.querySelector('canvas');
+  const art=document.getElementById('art'),main=document.getElementById('main'),guide=document.getElementById('guide');
+  const ui=document.body.dataset,images={},painter=new Scene(canvas,images);
+  let rotated=false,mobile=matchMedia('(pointer:coarse)').matches,ready=false;
+  let journey,craft,talk,perfect,muted=false;
+  const keys={KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',KeyS:'down',ArrowDown:'down',
+    ArrowUp:'jump',KeyW:'jump',Space:'jump',KeyJ:'strike',KeyK:'dash',ShiftLeft:'dash',KeyL:'skill'};
+  const held=new Map(),input={};
+  const choose=['KeyF','Space','Enter','KeyJ'];
+  function layout(){
+    const {clientWidth:w,clientHeight:h}=document.documentElement;
     rotated=h>w;
-    const width=Math.min(Math.max(w,h),Math.min(w,h)*W/H);
-    screen.style.width=width+'px';screen.style.height=width*H/W+'px';
-    screen.style.setProperty('--rotation',rotated?'90deg':'0deg');
+    const width=Math.min(Math.max(w,h),Math.min(w,h)*640/360);
+    frame.style.width=width+'px';
+    frame.style.height=(width*360/640)+'px';
+    frame.style.setProperty('--rotation',rotated?'90deg':'0deg');
   }
-  layout();addEventListener('resize',layout);
-  function preload(id) {
-    if(images[id])return images[id].ready;
-    const img=images[id]=new Image();
-    img.ready=new Promise(resolve=>{
-      img.onload=()=>resolve(true);
-      img.onerror=()=>{delete images[id];resolve(false);};
-    });
-    img.src='assets/'+id+'.webp';
-    return img.ready;
+  layout();
+  addEventListener('resize',layout);
+  function sync(){
+    for(const k of Object.values(keys))input[k]=false;
+    for(const k of held.values())input[k]=true;
+    input.x=Number(input.right)-Number(input.left);
+    input.hit=input.strike;
   }
-  const base=['wood','hero','enemy','choice','pause','defeat'];
-  Promise.all(base.map(preload)).then(()=>{
-    ['panel','kiln','porcelain','silk','brocade','end'].forEach(preload);
-  });
-  function resetInput() {
-    keys.clear();held.clear();drag=null;tapped=0;
-    Object.assign(input,{x:0,y:0,hit:false,joy:false});
-    for(const el of document.querySelectorAll('.held'))el.classList.remove('held');
+  function clear(){
+    held.clear();sync();
+    if(journey)journey.pending={};
   }
-  function change(next) {
-    state=next;document.body.dataset.state=state;
-    document.body.dataset.stage=game?.stage??0;
-    document.body.dataset.room=game?.room??0;
-    resetInput();
-    notice.hidden=true;
-    const play=state==='play', dialog=['pause','defeat'].includes(state);
-    const panel=dialog||state==='choice'||state==='reward';
-    $('controls').hidden=!play;
-    $('veil').hidden=!panel;
-    $('tools').hidden=!dialog;
-    $('mobileHelp').hidden=state!=='pause'||!matchMedia('(pointer: coarse)').matches;
-    $('options').hidden=state!=='choice';
-    $('explain').hidden=true;
-    main.hidden=play||state==='choice';
-    art.hidden=play;art.classList.toggle('panel',panel);
-    let label='',desc='';
-    if(state==='reward') {
-      notice.textContent=['木匠带着榫样修好了水车，下一程面技附带定身','窑匠教会学徒施釉，下一程瓷甲护身','织娘把新花样传给学徒，三座工坊重新开张'][game.stage];
-      notice.hidden=false;
+  function release(id){
+    const was=held.get(id);
+    held.delete(id);sync();
+    if(was==='craft'&&ui.state==='craft'&&![...held.values()].includes('craft'))craft.up();
+  }
+  function press(id,key){
+    if(!key||held.get(id)===key)return;
+    held.set(id,key);sync();
+    if(key==='craft')craft.down();
+    else if(['jump','strike','skill','dash'].includes(key))journey.press(key);
+  }
+  function music(){
+    if(document.hidden||['pause','defeat'].includes(ui.state))sound.scene('pause');
+    else if(ui.state==='final')sound.scene('end');
+    else if(ui.state==='title'||journey.z===TOWN)sound.scene('title');
+    else sound.scene(journey.z===VAULT?'silk':maps[journey.z]);
+  }
+  function setState(state){
+    clear();ui.state=state;ui.zone=journey.z;
+    if(state==='title'||state==='final'){
+      const final=state==='final';
+      const url=images[final?'final':'opening'].src;
+      if(art.src!==url)art.src=url;
+      art.alt=final?'百工重燃 · 手艺有传人，万家有灯火':'千面地宫 · 失落的百工';
+      if(!final&&journey.data.seen.length>1)guide.textContent='继续探索 · '+places[journey.z]+'　工坊 '+journey.data.fixed.length+'/3';
+      main.ariaLabel=final?'再入地宫':'进入地宫';
     }
-    if(play) {
-      label=game.hall.name+' · '+['前殿','内坊','镇守'][game.room];
-      desc=game.awaitMove?'WASD 移动，长按 J 连击，K 闪身，L 面技，Esc 暂停。击败守卫寻回三面百工面具。':game.note;
-      painter.draw(game,input);
-    } else {
-      const id=state==='reward'?game.hall.mask:state;
-      art.src='assets/'+id+'.webp';
-      if(state==='choice') {
-        const row=game.stage*2+game.room;
-        desc='择一纹样，进入下一室';
-        runes[row].forEach(([title,body],i)=>{
-          const b=$('option'+i);
-          b.setAttribute('aria-label',title+'，'+body);
-          b.textContent='';
-          if(row) {
-            const span=document.createElement('span'),small=document.createElement('small');
-            span.textContent=title;small.textContent=body;
-            span.append(small);b.append(span);
-          }
-        });
-      } else if(state==='reward') {
-        desc=game.hall.art+'归位，'+game.hall.win;
-        label=game.hall.next;
-      } else {
-        [label,desc]={
-          title:['进入地宫','千面地宫 · 失落的百工'],
-          end:['再入地宫','百工重燃。手艺有传人，万家有灯火。'],
-          pause:['继续闯关','暂歇。移动 WASD，连击 J，闪身 K，面技 L。'],
-          defeat:['再战一次','惜败。闪身避开地上红圈，从本房间重新挑战。']
-        }[state];
-      }
-      art.alt=desc;
-    }
-    main.setAttribute('aria-label',label);
-    $('live').textContent=desc+' '+label;
-    sound.scene(play?game.hall.id:state==='end'?'end':state==='title'?'title':'pause');
-    if(state==='reward'||state==='end')sound.play('win');
-    if(state==='defeat')sound.play('fail');
-    if(state==='choice')sound.play('pick');
-    if(document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
-    last=performance.now();
+    music();
   }
-  async function advance() {
-    if(waiting||main.hidden)return;
+  function start(){
+    if(!ready)return;
     sound.unlock();sound.play('click');
-    if(state==='title'||state==='end') {
-      waiting=true;
-      const timer=setTimeout(()=>{notice.textContent='正在点亮工坊…';notice.hidden=false;},280);
-      const ok=await Promise.all(base.map(preload));
-      clearTimeout(timer);waiting=false;
-      if(ok.includes(false)) {
-        notice.textContent='画卷未能加载，请重新进入';notice.hidden=false;return;
-      }
-      game=new Dungeon();
-    } else if(state==='reward') {
-      if(game.stage===2){change('end');return;}
-      waiting=true;
-      const ok=await preload(halls[game.stage+1].id);
-      waiting=false;
-      if(!ok){notice.hidden=false;notice.textContent='下一幅画卷未能加载，请重试';return;}
-      game.start(game.stage+1,0);
-    } else if(state==='defeat')game.start(game.stage,game.room,true);
-    change('play');
+    if(!journey.hp)journey.visit(journey.z,spawn(journey.z),true);
+    setState('play');
   }
-  function pause() {
-    if(state==='pause')advance();
-    else if(state==='play'){sound.play('click');change('pause');}
+  main.addEventListener('click',start);
+  const spawn=z=>z===TOWN?710:z===VAULT?196:216;
+  function interact(){
+    const action=journey.interact();ui.zone=journey.z;
+    journey.near=journey.closest();
+    if(!action)return;
+    if(action.type==='talk')talk=action;
+    if(action.type==='craft')craft=new Craft(action.stage);
+    setState(action.type);
   }
-  function choose(index) {
-    if(state!=='choice')return;
-    sound.unlock();sound.play('pick');
-    game.upgrade(index);change('play');
+  function travel(i){
+    if(i===VAULT&&!journey.data.seen.includes(i)){
+      setState('play');journey.toast('去百工镇东边的屋顶找古门',3.4);return;
+    }
+    setState('play');
+    journey.visit(i,spawn(i));ui.zone=i;
   }
-  main.onclick=advance;$('pause').onclick=pause;
-  $('home').onclick=()=>{game=null;change('title');};
-  $('mute').onclick=()=>{
-    muted=!muted;sound.setMuted(muted);
-    $('mute').setAttribute('aria-pressed',String(muted));
-    $('mute').setAttribute('aria-label',muted?'打开声音':'关闭声音');
-    sound.play('click');
-  };
-  const details=[
-    ['每次收招牵引附近守卫','回复 48 点生命'],
-    ['面技额外造成一次伤害','生命上限增加 32'],
-    ['收招时窑火向外迸发','受到的伤害降低 28%'],
-    ['面技冷却缩短到 3.4 秒','每套连击回复 4 点生命'],
-    ['闪身击飞沿途敌人','经纬阵附带一次护盾'],
-    ['收招额外造成 19 点伤害','立即回复全部生命']
-  ];
-  for(let i=0;i<2;i++) {
-    const button=$('option'+i);
-    button.onclick=()=>choose(i);
-    button.onmouseenter=button.onfocus=()=>{
-      if(state!=='choice')return;
-      $('explain').textContent=details[game.stage*2+game.room][i];$('explain').hidden=false;
-    };
-    button.onmouseleave=button.onblur=()=>{$('explain').hidden=true;};
+  function resume(){
+    if(ui.state==='defeat')journey.visit(journey.z,spawn(journey.z),true);
+    if(ui.state==='reward'&&journey.z===2)journey.toast('织锦轻身 · 跳起后再跳一次，可登更高处',4);
+    setState('play');
   }
-  function sample() {
-    const down=(...codes)=>Number(codes.some(k=>keys.has(k)));
-    const x=drag?drag.x:down('KeyD','ArrowRight')-down('KeyA','ArrowLeft');
-    const y=drag?drag.y:down('KeyS','ArrowDown')-down('KeyW','ArrowUp');
-    const size=Math.max(1,Math.hypot(x,y));
-    input.x=x/size;input.y=y/size;input.joy=!!drag;
-    input.hit=!!(keys.has('KeyJ')||keys.has('Space')||Array.from(held.values()).includes('attack')||tapped>0);
-    return input;
+  function toggleSound(){
+    painter.muted=muted=!muted;sound.setMuted(muted);
+    if(!muted){sound.unlock();sound.play('pick');}
+    try{localStorage.setItem('masks.pixel.muted',String(muted));}catch{}
   }
-  function fire(action) {
-    if(state!=='play')return;
-    if(action==='attack')tapped=.16;
-    else game.act(action,sample());
-  }
-  const actions={KeyJ:'attack',Space:'attack',KeyK:'dash',KeyL:'skill',ShiftLeft:'dash'};
   addEventListener('keydown',e=>{
-    if(e.ctrlKey||e.metaKey||e.altKey)return;
-    const code=e.code;
-    if(code==='Escape' || code==='KeyP'){
-      if(!e.repeat)pause();
-      return;
-    }
-    if(state!=='play') {
-      if(e.repeat || document.activeElement instanceof HTMLButtonElement)return;
-      if(code==='Enter'||code==='Space') {e.preventDefault();advance();}
-      if(code==='Digit1'||code==='Digit2') choose(Number(code.at(-1))-1);
-      return;
-    }
-    if(!actions[code]&&!code.startsWith('Arrow')&&!['KeyW','KeyA','KeyS','KeyD'].includes(code))return;
+    const k=e.code,s=ui.state;
+    if(e.altKey||e.ctrlKey||e.metaKey||!ready)return;
+    if(!keys[k]&&!['KeyF','KeyR','KeyM','KeyP','Escape','Enter','Digit1','Digit2','Digit3','Digit4','Digit5'].includes(k))return;
     e.preventDefault();
     if(e.repeat)return;
-    sound.unlock();keys.add(code);
-    if(actions[code])fire(actions[code]);
+    if(s==='title'||s==='final'){if(choose.includes(k))start();return;}
+    if(s==='play'){
+      if(k==='KeyM')setState('atlas');
+      else if(k==='KeyR')journey.askKite();
+      else if(k==='KeyP'||k==='Escape')setState('pause');
+      else if(k==='KeyF'||k==='Enter')interact();
+      else press(k,keys[k]);
+    }else if(s==='atlas'){
+      if(/^Digit[1-5]$/.test(k))travel(Number(k.slice(-1))-1);
+      else if(['KeyM','Escape','KeyF'].includes(k))resume();
+    }else if(s==='craft'){
+      if(k==='Escape'&&!craft.finish)resume();
+      else if(choose.includes(k))press(k,'craft');
+    }else if(choose.includes(k)||k==='Escape'||k==='KeyP')resume();
   });
-  addEventListener('keyup',e=>keys.delete(e.code));
-  function steer(e) {
-    if(!drag||drag.id!==e.pointerId)return;
-    const box=screen.getBoundingClientRect();
-    const x=rotated?(e.clientY-box.top)/box.height:(e.clientX-box.left)/box.width;
-    const y=rotated?(box.right-e.clientX)/box.width:(e.clientY-box.top)/box.height;
-    const dx=x*W-142,dy=y*H-786;
-    drag.x=Math.abs(dx)<12?0:dx/71;drag.y=Math.abs(dy)<12?0:dy/71;
+  addEventListener('keyup',e=>release(e.code));
+  function point(e){
+    const r=canvas.getBoundingClientRect();
+    return rotated?[(e.clientY-r.top)*640/r.height,(r.right-e.clientX)*360/r.width]:
+        [(e.clientX-r.left)*640/r.width,(e.clientY-r.top)*360/r.height];
   }
-  for(const id of ['joystick','attack','dash','skill']) {
-    const b=$(id);
-    b.onpointerdown=e=>{
-      if(state!=='play'||e.button!==0)return;
-      e.preventDefault();b.setPointerCapture(e.pointerId);sound.unlock();
-      held.set(e.pointerId,id);
-      if(id==='joystick'){drag={id:e.pointerId};steer(e);}
-      else {b.classList.add('held');fire(id);}
-    };
-    b.onpointermove=steer;
-    b.onlostpointercapture=b.onpointerup=b.onpointercancel=e=>{
-      held.delete(e.pointerId);
-      if(![...held.values()].includes(id))b.classList.remove('held');
-      if(drag?.id===e.pointerId)drag=null;
-    };
-    if(id!=='joystick')b.onclick=e=>{if(e.detail===0)fire(id);};
+  function tap(e){
+    if(!ready||e.button!==0)return;
+    e.preventDefault();
+    if(e.pointerType!=='mouse')mobile=true;
+    canvas.setPointerCapture(e.pointerId);
+    const [x,y]=point(e),s=ui.state;
+    if(s==='play'){
+      if(y<47&&x>=590)setState('pause');
+      else if(y<47&&x>=504)setState('atlas');
+      else if(y<47&&x>=418)journey.askKite();
+      else if(journey.near&&((y>282&&x>228&&x<412)||
+        Math.abs(journey.near.x-journey.camera-x)<48&&Math.abs(journey.near.y+journey.lift-y-44)<60))interact();
+      else if(mobile){
+        for(const [k,[a,b,r]] of Object.entries(btns)){
+          if(Math.hypot(x-a,y-b)<r+7){press(e.pointerId,k);break;}
+        }
+      }
+    }else if(s==='atlas'){
+      if(x>554&&y<54)resume();
+      else {
+        const i=atlasPoints.findIndex(([a,b])=>Math.abs(x-a)<78&&Math.abs(y-b)<42);
+        if(i>=0)travel(i);
+      }
+    }else if(s==='craft'){
+      if(y<52&&x>540&&!craft.finish)resume();
+      else press(e.pointerId,'craft');
+    }else if(s==='pause'||s==='defeat'){
+      if(y>185&&y<230&&x>191&&x<303)toggleSound();
+      else if(y>185&&y<230&&x>324&&x<443){journey.save();setState('title');}
+      else if(y>230&&y<296&&x>197&&x<443)resume();
+    }else if(s==='talk'||s==='reward')resume();
   }
-  addEventListener('blur',()=>{if(state==='play')pause();else resetInput();});
-  document.addEventListener('visibilitychange',()=>{
-    if(document.hidden){if(state==='play')pause();sound.setMuted(true);}
-    else sound.setMuted(muted);
-  });
-  screen.oncontextmenu=e=>e.preventDefault();
-  function frame(now) {
-    if(state==='play') {
-      const dt=clamp((now-last)/1000,0,.05);
-      const next=game.update(dt,sample());tapped=Math.max(0,tapped-dt);
-      painter.draw(game,input);
-      if(next)change(next);
+  canvas.addEventListener('pointerdown',tap);
+  canvas.addEventListener('pointermove',e=>{
+    const k=held.get(e.pointerId);
+    if(k==='left'||k==='right'){
+      const [x,y]=point(e);
+      press(e.pointerId,y>347?'down':x<63?'left':'right');
     }
-    last=now;requestAnimationFrame(frame);
+  });
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,e=>release(e.pointerId));
+  addEventListener('contextmenu',e=>e.preventDefault());
+  function suspend(){
+    if(!ready)return;
+    if(ui.state==='play')setState('pause');
+    if(ui.state==='craft')craft.up();
+    clear();journey.save();
   }
-  change('title');
-  requestAnimationFrame(frame);
+  addEventListener('pagehide',suspend);
+  addEventListener('blur',suspend);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend();music();});
+
+  const step=1/120;
+  let prev=0,remaining=0,lastSave=0;
+  function render(now){
+    const delta=Math.min(.075,Math.max(0,(now-prev)/1000));prev=now;
+    const j=journey;
+    if(!document.hidden&&ui.state!=='title'&&ui.state!=='final'){
+      remaining+=delta;
+      while(remaining>=step){
+        if(ui.state==='play'){
+          j.update(step,input);
+          if(!j.hp){sound.play('death');setState('defeat');}
+        }else if(ui.state==='craft'){
+          craft.update(step);
+          if(craft.done){
+            perfect=craft.perfect;j.complete(perfect);setState('reward');
+          }
+        }
+        remaining-=step;
+      }
+      if(ui.state==='play'&&now-lastSave>2000){j.save();lastSave=now;}
+      painter.field(j);
+      if(ui.state==='play')painter.hud(j,input,mobile);
+      else if(ui.state==='craft'){
+        craft.draw(painter.g);
+        if(!craft.finish){
+          painter.tag('返回',599,24,59);
+          painter.tag(mobile?'轻触操作 · 长按可请师傅帮忙':'按 J 操作 · 长按可请师傅帮忙',320,329,221);
+        }
+      }else painter.panel(ui.state,j,talk,perfect,mobile);
+    }
+    requestAnimationFrame(render);
+  }
+  async function boot(){
+    try{muted=localStorage.getItem('masks.pixel.muted')==='true';}catch{}
+    painter.muted=muted;if(muted)sound.setMuted(true);
+    images.opening={src:art.src};
+    await Promise.all([...maps,'portrait','atlas','masks','final'].map(name=>{
+      const img=images[name]=new Image();img.src='assets/'+name+'.webp';return img.decode();
+    }));
+    journey=window.journey=new Journey();
+    setState('title');ready=true;main.disabled=false;
+    requestAnimationFrame(render);
+  }
+  boot().catch(()=>{guide.textContent='资源加载失败，请刷新页面重试';});
 })();
