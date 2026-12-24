@@ -8,3 +8,7 @@ canvas,#art { position:absolute; width:100%; height:100%; inset:0; image-renderi
 #guide { position:absolute; left:2%; top:73%; width:42%; color:#fff0c6; font:bold 1.85cqw "KaiTi","Microsoft YaHei",sans-serif; text-align:center; text-shadow:0 1px 2px black,0 -1px 2px black; background:linear-gradient(90deg,transparent,#030b1fe8 18% 82%,transparent); padding:.7cqw .4cqw; pointer-events:none }
 body[data-state=final] #main { left:68.5%; width:27%; top:65%; height:13.5% }
 body:not([data-state=title]) #guide,body:not([data-state=title]):not([data-state=final]) :is(#main,#art) { display:none }
+#slot { position:absolute; left:7%; top:83%; width:32%; min-height:8.4%; padding:.5cqw; cursor:pointer; border:1px solid #dbaa58; color:#ffe6ae; background:#091528e8; font: bold 1.7cqw "KaiTi","Microsoft YaHei",sans-serif }
+#slot:hover,#slot:focus-visible { color:white; background:#7a291f; outline:1px solid #ffe174 }
+body:not([data-state=title]) #slot {display:none}
+body:not([data-state=play]) canvas {cursor:pointer}

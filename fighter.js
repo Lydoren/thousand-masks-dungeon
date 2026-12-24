@@ -267,6 +267,10 @@ window.drawFighter = (() => {
       const l=k[(i+7)%8],a=k[i%8],b=k[(i+1)%8],r=k[(i+2)%8];
       return a.map((x,j)=>x+.5*v*(b[j]-l[j]+v*(2*l[j]-5*x+4*b[j]-r[j]+v*(3*(x-b[j])+r[j]-l[j]))));
     }
+    if(action==='row'){
+      const w=sin(phase*2*PI),k=cos(phase*2*PI);
+      return [w*2,36+k*1.4,7+w*6,55+k*2,18+w*10,46-k*3,17+w*18,25-k*3,-19,5,18,5];
+    }
     const track=action==='strike'?poses.strike[seq]:poses[action];
     if(!track) {
       const p=ready.slice(),b=sin(t*4);

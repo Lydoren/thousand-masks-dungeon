@@ -115,6 +115,12 @@ class Scene {
       }
       g.restore();
     }
+    j.streets.draw(g,cam,false);
+    j.roofs.draw(g,cam);
+    if(j.aim){
+      const tx=j.aim.x,ty=j.aim.y+Math.sin(t*7)*3;
+      for(let i=0;i<4;i++)this.rect(tx+i*2-8,ty-7+i*2,16-i*4,2,'#a7fffd');
+    }
     for(const m of j.mobs)if(m.wind) {
       const w=m.wind;
       const c=w.echo?'#f282ff':'#ff5532';
@@ -158,8 +164,8 @@ class Scene {
       if(npc||child){
         if(p.x<it.x)g.scale(-1,1);
         if(!child)g.scale(1.18,1.18);
-        drawProp(g,'npc',child?3:stage,on,t);
-        if(child)this.rect(-7,-33,14,3,accents[stage]);
+        if(child&&on)g.translate(0,-Math.round(Math.max(0,Math.sin(t*5+stage))**6*3));
+        drawProp(g,'npc',child?4+stage:stage,on,t);
       }else drawProp(g,type,stage,on,t);
       if((active||npc||child&&!on||chest&&!on)&&!j.guide){
         const h=part||chest?43:child?53:stage===3?61:80;
@@ -168,10 +174,18 @@ class Scene {
       }
       g.restore();
     }
+    j.streets.draw(g,cam,true);
     if(j.guide&&j.near!==j.guide.target)this.kite(j);
+    if(j.saying&&j.saying.until>t&&Math.abs(p.x-j.saying.x)<180){
+      const voice=j.saying,at=clamp(voice.x,cam+94,cam+546);
+      const w=voice.line.length*12+18;
+      this.tag(voice.line,at,163,w,paper,12,'#171326ec');
+      this.rect(at-4,174,8,2,'#ffc368');this.rect(at-2,176,4,2,'#ffc368');
+    }
     if(p.shield){g.strokeStyle='#94f6ff';g.lineWidth=2;g.beginPath();g.arc(p.x,p.y-42,51,0,Math.PI*2);g.stroke();}
     for(const f of j.fx)if(f.kind!=='trail')this.effect(f,t);
     g.restore();
+    if(j.fire>0)j.fireworks(this,4.8-j.fire);
   }
   kite(j){
     const {x,y,left,target}=j.guide,t=j.t,g=this.g;
@@ -236,7 +250,8 @@ class Scene {
     this.rect(48,32,105,11,'#100f21');this.rect(49,33,103,9,'#c67b29');this.rect(50,34,101,7,ink);
     this.rect(51,35,99*(1-p.cd/(4.2-d.perfect.length*.25)),5,'#44f8cd');
     g.drawImage(this.art.portrait,6,5,51,48);
-    if(d.mask!==-1)this.text(skills[d.mask],58,52,12,amber,92,'left');
+    if(d.mask!==-1)this.text((mobile?'':'Q ')+skills[d.mask],58,52,12,amber,92,'left');
+    this.box(181,8,67,30);this.text(mobile?'游记':'B 游记',214,24,14,amber);
     this.box(253,5,134,33,'#231228');
     this.text(places[j.z],320,22,20,amber);
     this.box(425,8,80,30,j.guide?'#254b57':ink);this.text(mobile?'纸鸢':'R 纸鸢',465,24,15,amber);
@@ -248,9 +263,11 @@ class Scene {
       this.rect(220,65,200,6,ink);this.rect(221,66,198*boss.hp/boss.max,4,'#fa4b62');
       if(j.echoTime>0)this.tag(j.echo,320,83,201,'#ffd3fa');
     }else if(message)this.tag(message,320,55,Math.min(450,message.length*13+28),j.tipTime>0?amber:paper,13);
+    if(j.counter>0)this.tag('极限闪身 · 反击！',518,92,148,amber);
     if(j.combo>1&&j.chainTime>0)this.text(j.combo+' 连击',587,68,18,amber);
     if(!mobile){
-      this.tag('A D 移动    空格 跳跃    J 连击    K 闪身    L 面技',320,342,378,'#ffeabe',12);
+      const tip=j.z===TOWN||j.z===VAULT?'A D 移动    空格 跳跃    F 互动    C 摸猫    R 问路':'A D 移动   空格 跳跃   F 互动   J 连击   K 闪身   L 面技';
+      this.tag(tip,320,342,403,'#ffeabe',12);
     }
     if(mobile)for(const [key] of controls){
       const [x,y,r]=btns[key],held=input[key];
@@ -282,7 +299,13 @@ class Scene {
     if(j.fade>0)this.rect(0,0,640,360,'rgba(7,11,30,'+j.fade*2.5+')');
   }
   hint(j) {
+    if(j.hover&&j.area.list.includes(j.hover)&&!j.aim&&!j.tipTime&&!(j.hover.type==='part'&&j.data.items.includes(j.z))){
+      const it=j.hover;
+      return (j.near===it?'点击互动 · ':'点击走近 · ')+j.caption(it);
+    }
+    if(j.roofs.running||j.roofs.active&&j.roofs.hint())return j.roofs.hint();
     if(j.tipTime>0)return j.tip;
+    if(j.roofs.hint())return j.roofs.hint();
     if(j.guide){
       const it=j.guide.target;
       const way=Math.abs(it.x-j.p.x)<53?(it.y<j.p.y?'往上跳':it.y>j.p.y?'在下方':'就在这里'):it.x>j.p.x?'向东 →':'← 向西';
@@ -290,13 +313,14 @@ class Scene {
     }
     const d=j.data,z=j.z;
     if(z===TOWN){
-      if(d.fixed.length===3)return '三坊灯火已亮，找小满看灯';
-      if(j.time<7)return '走近小满交谈，或任选一座门去探访';
+      if(d.lotus.length===9&&!d.letter)return '外公的信，交给小满吧';
+      if(d.fixed.length===3&&!d.finished)return '三坊灯火已亮，找小满看灯';
+      if(j.time<7)return d.cat?'和小满去寻灯 · 点击场景能走近查看':'点小满登船 · 摸摸橘猫，它认得路';
       if(d.fixed.length)return '工坊 '+d.fixed.length+'/3  ·  将手记带给工坊旁的学徒';
-      return '点纸鸢问路 · 也可以跳上屋顶看看';
+      return '往西追萤，往东探洞 · 点游记看看新发现';
     }
-    if(z===VAULT)return '屋脊有旧匣 · 三扇暗门通往工坊';
-    if(d.fixed.includes(z))return '工坊已亮 · 东边有守护兽与山道';
+    if(z===VAULT)return d.bells<3?'找小满敲编钟 · 试着记住五音':'回镇找小满放烟花 · 东边有三条近路';
+    if(d.fixed.includes(z))return d.made[z]<3?'再试试新花样 · 或去高台找找手记':'东边有守护兽 · 闪身避开重击可反击';
     if(d.items.includes(z))return ['往东修好水车','带青釉石回西边古窑','带彩丝梭回西边织机'][z];
     return j.time<6?'可跳上木台，也可越过守卫':'寻访'+keepers[z]+' · 找回'+goods[z];
   }
@@ -305,8 +329,9 @@ class Scene {
     if(state!=='talk')this.rect(0,0,640,360,'#010421af');
     if(state==='atlas') {
       g.drawImage(this.art.atlas,72,40,496,278);
-      const [x,y]=atlasPoints[j.z];
-      this.tag('所在',x+51,y-24,44,'#8bffe5',12);
+      const [x,y]=atlasPoints[Math.min(4,j.z)];
+      if(j.z!==RIVER)this.tag('所在',x+51,y-24,44,'#8bffe5',12);
+      this.box(404,267,134,35,j.z===RIVER?'#206066':'#891e23');this.text((mobile?'':'6  ')+'月桥渡 · 登船',471,285,15);
       for(const [i,[a,b]] of atlasPoints.entries()){
         if(i===4&&!j.data.seen.includes(4))this.tag('未发现',a,b+19,62,'#c8bddb',11);
         if(!mobile)this.tag(i+1,a-38,b+19,16);
@@ -316,29 +341,42 @@ class Scene {
       this.tag('返回',599,24,59);
     }
     if(state==='talk'){
-      this.box(7,249,626,104,'#081333');
-      g.save();g.translate(63,345);g.scale(1.5,1.5);drawProp(g,'npc',Math.min(3,talk.stage),true,j.t);g.restore();
-      this.text(talk.author,114,270,18,amber,430,'left');
-      talk.lines.forEach((s,i)=>this.text(s,114,297+i*23,15,paper,470,'left'));
-      this.text('▼',610,330,15,amber);
+      const k=Math.min(3,talk.stage),options=talk.choices;
+      this.box(6,226,628,128,'#081333');
+      const pupil=apprentices.indexOf(talk.author.split(' · ')[0]);
+      if(pupil>=0){
+        g.save();g.translate(70,343);g.scale(2.25,2.25);
+        drawProp(g,'npc',pupil+4,j.data.taught.includes(pupil),j.t);g.restore();
+      }else if(talk.author.includes('手记')){
+        g.save();g.translate(70,325);g.scale(2.1,2.1);drawProp(g,'chest',k,true,j.t);g.restore();
+      }else g.drawImage(this.art.portraits,k%2*256,Math.floor(k/2)*256,256,256,12,231,117,117);
+      this.text(talk.author,144,246,18,amber,430,'left');
+      talk.lines.forEach((line,i)=>this.text(line,144,270+i*22,15,paper,468,'left'));
+      if(options)this.text('×',607,246,22,amber);
+      if(options)options.forEach(([name],i)=>{
+        const x=i?433:217;
+        this.box(x-90,307,180,35,i?'#193654':'#811825');
+        this.text((mobile?'':i+1+'  ')+name,x,325,15,paper,164);
+      });
+      else this.text(mobile?'轻点继续 ▸':'F  继续 ▸',561,329,14,amber);
     }
     if(state==='reward') {
       this.box(139,35,362,282,'#071026');
       this.box(228,29,184,40,'#811525');
-      this.text(['榫卯归位','陶瓷归位','织锦归位'][j.z],320,49,23,amber);
+      this.text(j.data.made[j.z]>1?j.pattern:['榫卯归位','陶瓷归位','织锦归位'][j.z],320,49,23,amber);
       g.drawImage(this.art.masks,j.z*224,0,224,224,246,71,148,148);
       this.text(['榫卯相扣，水车重转','窑火复燃，青瓷出窑','经纬重连，锦绣归乡'][j.z],320,224,18);
-      this.text((perfect?'巧夺天工 · ':'')+skills[j.z]+'已习得，密道已通',320,249,14,amber);
+      this.text((perfect?'巧夺天工 · ':'')+(j.data.made[j.z]===1?skills[j.z]+'已习得，密道已通':'亲制 '+j.pattern+' · 第 '+j.data.made[j.z]+' 件'),320,249,14,amber);
       this.box(214,267,212,39,'#941822');this.text('继续探索',320,286,19);
     }
     if(state==='defeat'||state==='pause') {
       this.box(155,65,330,230);
       this.text(state==='pause'?'暂 歇':'歇一歇',320,102,27,amber);
-      const info=state==='defeat'?['守卫可以绕过，手艺和发现仍保留','回到入口，恢复全部体力']:mobile?
+      const info=j.river?['滑动水面或用方向键掌舵','绕过礁石，点亮九盏灯开启竞渡']:state==='defeat'?['守卫可以绕过，手艺和发现仍保留','回到入口，恢复全部体力']:mobile?
         ['左右移动，按 ↑ 起跳，靠近后点交互','拳头连击，双箭头闪身，旋涡施展面技']:
         ['A D 移动　空格起跳　S 下落　F 交互','J 连击　K 闪身　L 面技　M 舆图'];
       info.forEach((s,i)=>this.text(s,320,141+i*24,14,paper,302));
-      if(state==='pause')this.text(mobile?'点纸鸢问路，再点一次更换去处':'R 纸鸢问路，再按一次更换去处',320,185,12,amber);
+      if(state==='pause'&&!j.river)this.text(mobile?'点纸鸢问路，再点一次更换去处':'R 纸鸢问路，再按一次更换去处',320,185,12,amber);
       this.tag(this.muted?'开声音':'静音',246,207,75);this.tag('回到首页',384,207,88);
       this.box(226,240,188,39,'#8f1620');
       this.text(state==='pause'?'继续探索':'返回入口',320,260,18);

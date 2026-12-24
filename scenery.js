@@ -352,8 +352,8 @@ window.drawProp = (() => {
     if(on)glow(x,-41,9,pink[5],.38);
   }
   function npc(stage,on,t) {
-    const child=stage===3, girl=stage===2,old=stage===0;
-    const p=[jade,red,silk,jade][stage]||jade;
+    const child=stage>=3, girl=stage===2,old=stage===0;
+    const p=[jade,red,silk,jade,wood,red,silk][stage]||jade;
     const y=(child?-22:-31)+round(sin(t)),face=y-9;
     const hair=old?white:tile;
     // Feet and split hems.
@@ -388,6 +388,18 @@ window.drawProp = (() => {
     } else if(girl){
       bar(8,hand-7,9,12,pink);bar(7,hand-8,11,4,brass);
       line(9,hand-3,-6,y+14,brass[5]);
+    } else if(stage===4){
+      if(on){
+        line(4,hand-6,18,hand-6,wood[2],5);bar(7,hand-6,9,5,brass);
+        line(10,hand-7,10,hand-16,wood[5]);
+        for(let i=0;i<8;i++)d(11,hand-15+i,jade[4],i+1,1);
+      }else{line(12,hand,14,hand-10,wood[4],2);bar(9,hand-12,10,5,wood);}
+    } else if(stage===5){
+      if(on)pot(12,hand-1,3,blue);
+      else oval(13,hand-3,5,4,wood[4]);
+    } else if(stage===6){
+      bar(8,hand-10,10,14,pink);bar(7,hand-11,12,4,brass);
+      if(on){diamond(13,hand-4,3,brass);diamond(13,hand+1,2,jade);}
     } else if(child){
       line(12,hand,12,hand-13,brass[5]);
       for(let i=0;i<4;i++){
@@ -430,6 +442,9 @@ window.drawProp = (() => {
       d(-2,face+5,pink[5],2,1);
     } else {
       oval(-6,face-8,4,4,ink);d(-7,face-8,red[4],5,2);
+      if(stage===4){bar(-13,face-7,26,4,wood);bar(-7,face-12,14,7,wood);}
+      if(stage===5){line(-9,face-5,8,face-6,red[4],3);diamond(5,face-6,2,brass);}
+      if(stage===6){oval(6,face-8,4,4,ink);diamond(-7,face-6,3,pink);diamond(6,face-7,3,pink);}
       d(-1,face+5,skin[4],2,1);
     }
   }
