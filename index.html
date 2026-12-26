@@ -5,17 +5,18 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>千面地宫 · 失落的百工</title>
 <meta name="theme-color" content="#040914">
-<meta name="description" content="一座可以自由漫游的像素古镇。在屋脊与地宫间寻访匠人，亲手让榫卯、青瓷与织锦重回百姓生活。">
+<meta name="description" content="攀上废弃的织楼，砸开山壁，循水声找回百工的手艺。在屋脊与地宫间寻访匠人，亲手让榫卯、青瓷与织锦重回百姓生活。">
 <link rel="icon" href="assets/portrait.webp">
 <link rel="stylesheet" href="game.css">
 </head>
 <body data-state="title">
 <main id="frame" aria-label="千面地宫 · 失落的百工">
-  <canvas width="640" height="360" aria-label="百工镇，A D 移动，空格跳跃，F 交互，M 舆图，Esc 暂停"></canvas>
+  <canvas width="640" height="360" aria-label="百工秘境，W S 攀爬，J 破墙，A D 移动，空格跳跃，F 交互，M 舆图，Esc 暂停"></canvas>
   <img id="art" src="assets/opening.webp" alt="千面地宫 · 失落的百工" draggable="false">
   <button id="main" aria-label="进入地宫" disabled></button>
   <button id="slot" hidden></button>
-  <div id="guide">入镇摸猫、泛舟，跟师傅学手艺</div>
+  <button id="side">逛百工镇</button>
+  <div id="guide">攀梯、破墙、解机关，唤醒三座工坊</div>
 </main>
 <script src="brain.js"></script>
 <script src="sound.js"></script>
@@ -30,6 +31,11 @@
 <script src="journal.js"></script>
 <script src="world.js"></script>
 <script src="paint.js"></script>
+<script src="masonry.js"></script>
+<script src="relics.js"></script>
+<script src="climber.js"></script>
+<script src="expedition.js"></script>
+<script src="cavern.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

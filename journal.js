@@ -140,7 +140,7 @@
         return [[place,place!==this.zone?'去镇东找古门':'去'+places[place]]];
       }
       const z=this.page-2;
-      const canTeach=d.fixed.includes(z)&&d.memo.includes(z)&&!d.taught.includes(z);
+      const canTeach=d.fixed.includes(z)&&canDemonstrate(d,z)&&!d.taught.includes(z);
       return [[z,'去'+places[z]],[3,canTeach?'回镇传艺':'回百工镇']];
     }
     key(code){
@@ -219,7 +219,7 @@
       caption(g,457,won?'回镇找小满放烟花。':cave?'看亮起的顺序，依次敲钟。':'沿着两层木台跳上去。');
     }
     craft(g,d,z){
-      const done=d.fixed.includes(z),given=d.taught.includes(z),has=d.memo.includes(z);
+      const done=d.fixed.includes(z),given=d.taught.includes(z),has=canDemonstrate(d,z);
       const n=d.made[z];
       title(g,178,places[z],d.perfect.includes(z)?'妙手':done?'开张':'访师');
       sprite(g,'shop',z,112,155,.64,done);
@@ -239,7 +239,7 @@
       write(g,given?'已出师':'盼着拜师',515,135,15,teal,115);
       step(g,359,169,'旧匣 · '+legends[z][0],has);
       step(g,359,191,beasts[z]+'的兽印',d.boss.includes(z));
-      caption(g,457,given?lines[z]:!has?'去高台开旧匣，找回手记。':done?'带着手记回镇找'+apprentices[z]+'。':'修好工坊，就能回镇传艺。');
+      caption(g,457,given?lines[z]:!has?'去高台开旧匣，找回手记。':done?'带着旧物回镇找'+apprentices[z]+'。':'修好工坊，就能回镇传艺。');
     }
     notes(g,d){
       const z=this.zone,got=d.memo.includes(z);

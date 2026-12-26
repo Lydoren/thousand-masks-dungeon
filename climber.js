@@ -1,0 +1,233 @@
+'use strict';
+// 行走、梯绳和攀沿共用脚底坐标。单向板只接住从上方落下的脚。
+window.Climber=(()=>{
+  const HALF=16,H=72,EPS=.01;
+  const soft=b=>b.kind==='wood'||b.kind==='lift'||b.kind==='bridge';
+  const over=(b,x,r=soft(b)?10:HALF)=>x+r>b.x+EPS&&x-r<b.x+b.w-EPS;
+  const through=(b,y)=>y>b.y+EPS&&y-H<b.y+b.h-EPS;
+  const ease=v=>v*v*(3-2*v);
+  const approach=(x,y,v)=>x+Math.max(-v,Math.min(v,y-x));
+
+  return class Climber {
+    constructor(p,emit=()=>{}){
+      this.p=p;this.emit=emit;
+      this.ladder=null;this.edge=null;
+      this.wall=0;this.kicked=0;this.wallTime=0;
+      this.reach=0;this.commit=0;this.airDash=false;this.stride=0;
+      this.dropY=-Infinity;
+      Object.assign(p,{vx:0,vy:0,walk:0,phase:0,timer:0,action:'idle',hit:false,
+        coyote:0,dash:0,cd:0,drop:0,chain:0,extra:0,seq:0,inv:p.inv||0,face:p.face||1});
+    }
+    begin(action,duration=0){
+      const p=this.p;
+      p.action=action;p.phase=0;p.hit=false;p.timer=p.duration=duration;
+    }
+    jump(kind){
+      const p=this.p;
+      p.grounded=false;p.coyote=0;p.drop=0;
+      p.vy=kind==='double'?-476:-506;
+      if(kind==='double')p.extra=0;
+      if(kind==='walljump'){
+        p.face=-this.wall;p.vx=p.face*258;
+        this.kicked=this.wall;this.commit=.135;
+      }
+      this.wallTime=0;this.reach=.20;this.edge=this.ladder=null;
+      this.begin('jump');this.emit(kind,p);
+    }
+    free(x,y){
+      return !this.blocks.some(b=>!soft(b)&&over(b,x)&&through(b,y));
+    }
+    // 横木每 16 像素一根。以路程驱动动作，倒爬时手脚会循原轨迹回落。
+    climb(dt,i,k){
+      const p=this.p,dir=Number(!!i.down)-Number(!!i.up);
+      if(!this.ladder&&dir&&!this.reach&&(!p.timer||p.action==='land')&&!p.drop){
+        const l=this.ladders.find(l=>Math.abs(l.x-p.x)<35&&
+          p.y>=l.y-(dir>0?4:-1)&&p.y<=l.y+l.h+(dir<0?4:-1)&&this.free(l.x,p.y));
+        if(l){
+          this.ladder=l;p.vx=p.vy=p.coyote=this.wallTime=this.commit=0;
+          p.grounded=false;this.kicked=0;this.airDash=false;p.extra=this.double;
+          this.begin('climb');
+          if(i.up)k.jump=0;
+        }
+      }
+      const l=this.ladder;
+      if(!l)return false;
+      const leap=k.jump&&(!i.up||this.wasUp);
+      if(leap||k.dash||i.hit||k.strike||k.skill||(!dir&&i.x)){
+        this.ladder=null;this.reach=.19;
+        if(i.x)p.face=i.x;
+        if(leap){k.jump=0;this.jump('jump');}
+        else if(!dir&&i.x)p.coyote=.085;
+        return false;
+      }
+      k.jump=0;
+      p.x=approach(p.x,l.x,dt*380);
+      const bottom=l.y+l.h,prev=bottom-p.y;
+      const y=Math.max(l.y,Math.min(bottom,p.y+dir*dt*112));
+      if(!this.free(p.x,y)){p.vy=0;return true;}
+      p.y=y;
+      p.vy=dir*112;
+      const d=bottom-p.y;
+      p.phase=((d+8)%32)/32;
+      if(Math.floor(prev/32)!==Math.floor(d/32))this.emit('climb',p);
+      if((dir<0&&p.y<=l.y+1)||(dir>0&&p.y>=bottom-1)){
+        p.y=dir<0?l.y:bottom;
+        p.vy=0;this.ladder=null;p.grounded=true;this.begin('idle');
+      }
+      return true;
+    }
+    // 攀沿前同时检查头顶和落脚点，避免窄缝把角色夹进实心地形。
+    catchEdge(b,side){
+      const p=this.p;
+      if(this.reach||p.timer||p.vy<0||p.y<b.y+20||p.y>b.y+71)return;
+      const x=p.x+side*(HALF+Math.min(18,b.w/2));
+      if(!this.free(x,b.y)||!this.free(p.x,b.y)||!this.free(p.x,b.y+68))return;
+      this.edge={x,y:b.y,start:p.x,side,time:0};
+      p.coyote=p.vy=p.vx=0;p.face=side;p.grounded=false;
+      this.begin('hang');this.emit('grab',p);
+    }
+    hang(dt,i,k){
+      const p=this.p,e=this.edge;
+      if(!e)return false;
+      e.time+=dt;
+      if(p.action==='hang'){
+        if(i.down||i.x===-e.side){
+          this.edge=null;this.reach=.23;
+          if(k.jump){this.wall=e.side;k.jump=0;this.jump('walljump');}
+          else {this.wallTime=0;this.emit('drop',p);}
+          return false;
+        }
+        p.y=approach(p.y,e.y+68,dt*260);
+        if(i.up||k.jump||(i.x===e.side&&e.time>.105)){
+          k.jump=0;e.depth=p.y-e.y;e.time=0;
+          this.begin('vault');this.emit('vault',p);
+        }
+      }else{
+        const t=p.phase=Math.min(1,e.time/.265);
+        p.y=e.y+e.depth*(1-ease(Math.min(1,t/.64)));
+        p.x=e.start+(e.x-e.start)*ease(Math.max(0,(t-.64)/.36));
+        if(t===1){
+          this.edge=null;p.grounded=true;this.wallTime=0;
+          this.begin('idle');p.vx=i.x*106;
+        }
+      }
+      return true;
+    }
+    update(dt,i,k,blocks,ladders,powers={}){
+      const p=this.p;
+      this.blocks=blocks.filter(b=>b.h>0&&b.w>0&&!b.gone);
+      this.ladders=ladders;this.double=Number(!!powers.double);
+      for(const f of ['timer','dash','cd','chain','inv','coyote','drop'])p[f]=Math.max(0,p[f]-dt);
+      this.wallTime=Math.max(0,this.wallTime-dt);
+      this.reach=Math.max(0,this.reach-dt);
+      this.commit=Math.max(0,this.commit-dt);
+      if(!this.hang(dt,i,k)&&!this.climb(dt,i,k))this.move(dt,i,k,powers);
+      this.wasUp=i.up;
+      for(const f in k)k[f]=Math.max(0,k[f]-dt);
+    }
+    move(dt,i,k,powers){
+      const p=this.p,from=p.x;
+      let support;
+      if(p.grounded){
+        support=this.blocks.find(b=>Math.abs(p.y-b.y+(b.dy||0))<EPS&&over(b,p.x-(b.dx||0)));
+        if(support){
+          p.x+=support.dx||0;p.y=support.y;
+          p.extra=this.double;p.coyote=.11;
+          this.kicked=0;this.airDash=false;this.wallTime=0;
+        }else p.grounded=false;
+      }
+      if(k.jump&&!(p.action==='dash'&&p.timer)){
+        if(i.down&&support&&soft(support)){
+          k.jump=0;p.drop=.19;p.grounded=false;p.coyote=0;
+          p.vy=90;this.dropY=p.y;this.reach=.23;this.emit('drop',p);
+        }else if(p.coyote){k.jump=0;this.jump('jump');}
+        else if(this.wallTime&&this.wall!==this.kicked){k.jump=0;this.jump('walljump');}
+        else if(p.extra){k.jump=0;this.jump('double');}
+      }
+      if(!p.timer&&i.x&&!this.commit)p.face=i.x;
+      if(k.dash&&!p.dash&&!this.airDash){
+        k.dash=0;this.commit=0;this.airDash=true;
+        if(i.x)p.face=i.x;
+        p.vy=0;p.dash=.56;p.inv=.24;
+        this.begin('dash',.158);this.emit('dash',p);
+      }else if(!p.timer&&k.skill&&!p.cd){
+        k.skill=0;p.cd=1.2;this.down=!!i.down;this.begin('skill',.4);
+      }else if(!p.timer&&(k.strike||i.hit)){
+        k.strike=0;p.seq=p.chain?(p.seq+1)%3:0;p.chain=.58;
+        this.down=!!i.down;
+        this.begin('strike',[.216,.245,.295][p.seq]);
+      }
+      const active=p.timer>0,attacking=active&&(p.action==='strike'||p.action==='skill');
+      const dash=active&&p.action==='dash';
+      if(active)p.phase=1-p.timer/p.duration;
+      if(attacking&&!p.hit&&p.phase>=.34){
+        p.hit=true;this.emit(p.action,p,{down:this.down,smash:!!powers.smash});
+      }
+      if(dash){
+        p.vx=p.face*(830-390*p.phase);p.vy=0;
+      }else{
+        const speed=attacking&&p.grounded?119:224;
+        if(!this.commit)p.vx=approach(p.vx,i.x*speed,dt*(p.grounded?3100:1910));
+        const gravity=p.vy<0?(i.jump||p.vy<-380?1035:1390):1370;
+        p.vy=Math.min(610,p.vy+dt*gravity);
+      }
+
+      let side=0,surface;
+      let x=p.x+p.vx*dt;
+      for(const b of this.blocks){
+        if(soft(b)||!through(b,p.y))continue;
+        const left=b.x-HALF,right=b.x+b.w+HALF;
+        if(p.x<=left+EPS&&x>=left){x=left;side=1;surface=b;}
+        if(p.x>=right-EPS&&x<=right){x=right;side=-1;surface=b;}
+      }
+      p.x=x;
+      if(side){
+        p.vx=0;
+        // 保留碰壁帧，贴墙起冲也能触发破岩锤。
+        if(dash)p.timer=Math.min(.042,p.timer);
+        if(!p.grounded&&surface.kind==='stone'&&i.x===side&&!i.down){
+          this.wall=side;this.wallTime=.09;
+          this.catchEdge(surface,side);
+          if(this.edge)return;
+          if(!active&&p.vy>0)p.vy=Math.min(p.vy,112);
+        }
+      }
+      let y=p.y+p.vy*dt,landed=false;
+      for(const b of this.blocks){
+        if(!over(b,x))continue;
+        const dy=b===support?0:b.dy||0;
+        if(soft(b)&&p.drop&&Math.abs(b.y-this.dropY)<26)continue;
+        if(p.y<=b.y-dy+EPS&&y>=b.y){y=b.y;landed=true;}
+        else if(!soft(b)&&p.y-H>=b.y+b.h-dy-EPS&&y-H<b.y+b.h){
+          y=b.y+b.h+H;p.vy=Math.max(0,p.vy);
+        }
+      }
+      p.y=y;
+      if(landed){
+        if(!p.grounded&&p.vy>202){
+          this.emit('land',p,p.vy);
+          if(!p.timer&&!i.x)this.begin('land',.105);
+        }
+        p.vy=0;
+      }
+      p.grounded=landed;
+      if(!p.timer){
+        if(p.grounded){
+          const pushing=i.x&&this.blocks.some(b=>b.kind==='crate'&&through(b,p.y)&&
+            Math.abs(b.x+b.w/2-p.x-i.x*(HALF+b.w/2))<3);
+          const walk=Math.abs(p.x-from)/(pushing?76:122);
+          p.walk=(p.walk+walk)%1;
+          this.stride+=walk;
+          if(this.stride>=.5){this.stride-=.5;this.emit('step',p);}
+          p.action=pushing?'push':Math.abs(p.vx)>6?'run':i.down?'crouch':'idle';
+          p.phase=p.walk;
+        }else if(this.wallTime>.08&&p.vy>=0){
+          p.action='slide';p.phase=(p.y%52)/52;
+        }else{
+          p.action=p.vy<0?'jump':'fall';
+          p.phase=p.vy<0?Math.max(0,1+p.vy/506):Math.min(1,p.vy/455);
+        }
+      }
+    }
+  };
+})();

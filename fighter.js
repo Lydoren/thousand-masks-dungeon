@@ -146,8 +146,8 @@ window.drawFighter = (() => {
     dot(x+3*side,y+2,29);dot(x+3*side,y+1,30);
     dot(x,y+1,24);dot(x-2,y+2,26);dot(x,y-2,24);
   }
-  function arm(x,y,X,Y,near) {
-    const [u,v]=joint(x,y,X,Y,16,17,-1);
+  function arm(x,y,X,Y,near,bend=-1) {
+    const [u,v]=joint(x,y,X,Y,16,17,bend);
     const full=near?14:12;
     disk(x,y,7,1);disk(x,y,6,11);
     bone(x,y,u,v,7,4,10,12,full,15);
@@ -258,10 +258,40 @@ window.drawFighter = (() => {
       [.69,[4,25,24,39,-18,37,46,25,-33,10,23,5]],[1,ready]],
     hurt:[[0,ready],[.26,[-4,33,-14,50,-32,65,16,53,-33,5,23,10]],[1,ready]],
     jump:[[0,crouch],[.38,[0,43,7,65,-25,48,25,87,-15,9,26,30]],[1,[0,38,5,58,-28,61,35,64,-22,15,17,34]]],
+    vault:[[0,[-7,31,1,51,18,68,22,68,-6,5,11,23]],
+      [.35,[-6,35,8,53,19,30,28,29,-19,13,18,33]],
+      [.54,[2,26,15,40,20,6,32,8,-20,8,25,10]],
+      [.64,[7,26,19,40,18,13,34,18,-14,11,24,5]],
+      [.82,[8,30,17,47,-6,24,36,37,-13,18,9,5]],[1,ready]],
     fall:[[0,[0,38,5,58,-28,61,35,64,-22,15,17,34]],[1,[0,36,4,55,-30,74,32,66,-24,6,22,6]]],
     land:[[0,crouch],[.3,[-1,24,15,39,-25,36,20,8,-36,5,21,5]],[1,ready]]
   };
   function pose(action,phase,seq,t) {
+    if(action==='crouch')return crouch;
+    if(action==='push'){
+      const f=phase*2,k=f%1,left=f<1,r=sin(k*PI);
+      const foot=-8-36*k,back=-44+36*k;
+      return [-14,30+3*r,1,47+2*r,15,29,16,39,
+        left?foot:back,left?5:5+9*r,left?back:foot,left?5+9*r:5];
+    }
+    if(action==='climb'){
+      // 支撑侧沿横木保持不动，摆动侧抬膝、再抬手，两个半周期交替。
+      const f=phase*2,k=f%1,left=f<1,r=sin(k*PI);
+      const low=21-k*16,high=5+k*16+3*r;
+      const grip=80-k*16,reach=64+k*16+4*r;
+      const shift=cos(phase*2*PI)*2;
+      return [shift,36+r,shift,55+r*2,-10-(left?5*r:0),left?reach:grip,
+        10+(left?0:5*r),left?grip:reach,-8-(left?0:3*r),left?low:high,
+        8+(left?3*r:0),left?high:low];
+    }
+    if(action==='hang'){
+      const w=sin(t*5);
+      return [-6+w,30,0,50,17,68,22,68,-7+2*w,5,11,21+w];
+    }
+    if(action==='slide'){
+      const w=sin(phase*PI*2);
+      return [-5,35,-2,55,12,44+w,13,71,-17+w,7,6,22];
+    }
     if(action==='run') {
       const p=phase*8,i=Math.floor(p),v=p-i,k=poses.run;
       const l=k[(i+7)%8],a=k[i%8],b=k[(i+1)%8],r=k[(i+2)%8];
@@ -289,7 +319,7 @@ window.drawFighter = (() => {
     if(!v)v={action:p.action,points};
     if(v.action!==p.action){
       v.from=v.points;v.action=p.action;v.start=t;
-      v.duration=['strike','dash','jump'].includes(p.action)?.042:.085;
+      v.duration=['strike','dash','jump','hang','vault'].includes(p.action)?.042:.085;
     }
     if(v.from){
       const w=Math.min(1,(t-v.start+1/120)/v.duration);
@@ -302,12 +332,14 @@ window.drawFighter = (() => {
   return function drawFighter(ctx,p,time=0,mask=-1) {
     const action=p.action,phase=Math.min(1,Math.max(0,p.phase||0)),seq=p.seq%3||0;
     const [x,y,u,v,hx,hy,jx,jy,ax,ay,bx,by]=transition(p,time,pose(action,phase,seq,time));
-    const w=action==='run'||action==='dash'?1:action==='strike'?sin(phase*PI):0;
+    const w=action==='run'||action==='dash'?1:action==='strike'||action==='vault'?sin(phase*PI):
+      action==='slide'?.62:action==='climb'||action==='push'?.16:0;
+    const climb=action==='climb';
     const kick=action==='strike'&&seq===2;
     const center=u+(u-x)*.26, shoulder=u-6;
     pixels.fill(0);
-    leg(x-4,y,ax,ay,1,true,Math.min(.54,(ay-5)*.12));
-    if(!kick)leg(x+5,y,bx,by,1,false,-Math.min(.7,(by-5)*.135));
+    leg(x-4,y,ax,ay,climb?-.68:1,true,climb?.08:Math.min(.54,(ay-5)*.12));
+    if(!kick)leg(x+5,y,bx,by,climb?.68:1,false,climb?-.08:-Math.min(.7,(by-5)*.135));
     coat(x,y,time,w);
     if(kick)leg(x+5,y,bx,by,1,false,by>14?.31:0);
     arm(u+6,v-4,jx,jy,false);
@@ -322,7 +354,7 @@ window.drawFighter = (() => {
     scarf(u-4,v-1,time,w);
     mane(center-4,v+19,time,w);
     sprite(face,R(center-6),R(v+23),masks[mask]||dye);
-    arm(shoulder+shift,v-4,hx,hy,true);
+    arm(shoulder+shift,v-4,hx,hy,true,climb?1:-1);
     poly(1,u-10,v+2,u-7,v+6,u+11,v,u+7,v-7,u-5,v-4);
     poly(19,u-9,v+2,u-6,v+5,u+10,v,u+6,v-5,u-4,v-3);
     line(u-6,v+3,u+3,v-2,21);line(u-7,v+3,u+4,v-1,22);

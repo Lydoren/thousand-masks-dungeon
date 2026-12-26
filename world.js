@@ -1,9 +1,9 @@
 'use strict';
-const GROUND=278, TOWN=3, VAULT=4, RIVER=5;
+const GROUND=278, TOWN=3, VAULT=4, RIVER=5, RUINS=6;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const nudge=(x,to,v)=>x+clamp(to-x,-v,v);
-const places=['水车坊','青瓷窑','织锦坊','百工镇','藏影窟','月桥渡'];
-const maps=['wood','kiln','silk','town','cave','river'];
+const places=['水车坊','青瓷窑','织锦坊','百工镇','藏影窟','月桥渡','百工秘境'];
+const maps=['wood','kiln','silk','town','cave','river','shrine'];
 const skills=['榫卯锁','青瓷甲','经纬阵'];
 const goods=['轮轴榫头','青釉石','彩丝梭'];
 const keepers=['木伯','陶师傅','织娘','小满'];
@@ -22,13 +22,16 @@ const legends=[
   ['狐面底款','翻过面具，背面刻着十几个名字。','原来每个接手的学徒，都成了师傅。']
 ];
 const apprentices=['阿禾','小陶','阿锦'];
+const heirlooms=['fish','letter','spindle'];
+const heirNames=['木游鱼','徒弟的信','一柄旧梭'];
+const canDemonstrate=(d,z)=>d.memo.includes(z)||d.ruins?.chests.includes(heirlooms[z]);
 const lessons=[
   ['水车转动，河灯顺着水渠漂到你脚边。','阿禾照你的样子，给小船也做了一副木榫。'],
   ['小陶把第一只茶盏送到茶铺。','“这回火候正好，等师傅来尝头一口！”'],
   ['阿锦照着半幅锦样，接出了整条河。','“明年过节，让我来织屋檐下的彩旗吧。”']
 ];
 const key='masks.pixel.journey.1';
-const blank=()=>({items:[],fixed:[],memo:[],taught:[],boss:[],perfect:[],lights:[],seen:[3],mask:-1,zone:TOWN,x:710,y:GROUND,finished:false,
+const blank=()=>({items:[],fixed:[],memo:[],taught:[],boss:[],perfect:[],lights:[],seen:[RUINS],mask:-1,zone:RUINS,x:180,y:816,finished:false,
   glow:[0,0,0,0,0],times:[0,0,0,0,0],made:[0,0,0],trinkets:[],cat:false,lotus:[],bells:0,voyages:0,record:0,letter:false});
 function loadJourney(saveKey){
   try {
@@ -45,6 +48,7 @@ function locationData(z,d){
   function add(type,x,stage=z,y=GROUND,extra={}){list.push({type,x,stage,y,...extra});}
   function plank(left,right,y){platforms.push({left,right,y});}
   function gate(x,to,tx,y=GROUND){add('gate',x,to,y,{tx});}
+  if(z===RUINS)return {width:2832,list,platforms,spawns};
   if(z===RIVER)return {width:2520,list,platforms,spawns};
   if(z===TOWN){
     gate(480,0,216);gate(862,1,214);gate(1214,2,222);
@@ -98,6 +102,7 @@ class Journey {
     this.pending={};this.visit(this.data.zone,this.data.x,true,this.data.y);
   }
   save(){
+    if(this.ruins)this.ruins.checkpoint();
     this.data.zone=this.z;
     this.data.x=Math.round(this.p.x);this.data.y=Math.round(this.p.y);
     try{
@@ -107,6 +112,8 @@ class Journey {
   }
   visit(zone,x,entry=false,y=GROUND) {
     const d=this.data;
+    if(this.ruins)this.ruins.checkpoint();
+    this.ruins=null;
     this.z=zone; this.area=locationData(zone,d);this.guide=null;
     if(!d.seen.includes(zone))d.seen.push(zone);
     this.mobs=this.area.spawns.filter(([,boss])=>!boss||!d.boss.includes(zone)).map(([here,boss],id)=>{
@@ -127,11 +134,12 @@ class Journey {
     this.tip='';this.tipTime=0;this.echoTime=0;this.time=0;
     this.saying=null;this.hover=null;this.aim=null;this.fire=0;this.thrill=0;this.counter=0;
     this.streets=new Streets(this);
-    this.roofs=zone===RIVER?null:new Roofs(this);
+    this.roofs=zone>=RIVER?null:new Roofs(this);
     this.river=zone===RIVER?new NightRiver(this):null;
+    if(zone===RUINS)this.ruins=new Expedition(this);
     this.near=this.closest();
     this.save();
-    sound.scene(zone===TOWN?'title':maps[zone]);
+    sound.scene(zone===TOWN?'title':this.ruins?.score()||maps[zone]);
     if(!entry)sound.play('pick');
   }
   toast(msg,duration=2.6){this.tip=msg;this.tipTime=duration;}
@@ -156,7 +164,7 @@ class Journey {
         else if(s===TOWN&&here!==TOWN)list.push([it,d.fixed.length===3?2.4:1]);
       }
       if(it.type==='npc'&&here===VAULT&&d.bells<3)list.push([it,2]);
-      if(it.type==='student'&&!d.taught.includes(s))list.push([it,d.memo.includes(s)?4:1.2]);
+      if(it.type==='student'&&!d.taught.includes(s))list.push([it,canDemonstrate(d,s)?4:1.2]);
       if(it.type==='npc'&&here===TOWN&&d.fixed.length===3&&!d.finished)list.push([it,4]);
     }
     const asked=this.guide?.asked||[];
@@ -196,7 +204,7 @@ class Journey {
     const z=it.stage;
     switch(it.type) {
       case 'gate':return this.opened(it)?places[z]:'封闭的密道';
-      case 'student':return this.data.memo.includes(z)&&!this.data.taught.includes(z)?'教'+apprentices[z]+['合榫','烧瓷','织锦'][z]:apprentices[z];
+      case 'student':return canDemonstrate(this.data,z)&&!this.data.taught.includes(z)?'教'+apprentices[z]+['合榫','烧瓷','织锦'][z]:apprentices[z];
       case 'npc':return this.z===VAULT?'敲响编钟':z===3&&this.data.fixed.length===3&&this.z===3?'与小满看灯':keepers[z];
       case 'part':return '拾取'+goods[z];
       case 'shop':return this.opened(it)?this.z===TOWN?skills[z]+' · 换面':['再合一榫','再烧一窑','再织一匹'][z]:this.z===3?'查看工坊':['修水车','烧青瓷','织新锦'][z];
@@ -233,13 +241,13 @@ class Journey {
       else return {type:'craft',stage:z};
     } else if(it.type==='student'){
       const knows=d.taught.includes(z);
-      if(!d.memo.includes(z))return {type:'talk',author:apprentices[z],stage:3,choices:[['去找手记',z],['稍后再来','back']],lines:[
+      if(!canDemonstrate(d,z))return {type:'talk',author:apprentices[z],stage:3,choices:[['去找手记',z],['稍后再来','back']],lines:[
         '我也想学'+['做木榫','烧青瓷','织新锦'][z]+'，可师傅的手记找不着了。',
         '听说'+places[z]+'的高台上有个旧匣，你见过吗？'
       ]};
       if(!knows)return {type:'talk',stage:3,author:apprentices[z],student:z,at:it.x,
         lines:[['木榫总是松，船放进水里就散了。','上回火候没掌准，我这回能试着烧一只盏吗？','这半幅锦里，是不是藏着咱们的月桥？'][z],
-          '你带了师傅的手记！能教教我吗？'],
+          d.ruins?.chests.includes(heirlooms[z])?'你在地宫找到了'+heirNames[z]+'！能教教我吗？':'你带了师傅的手记！能教教我吗？'],
         choices:[[['示范合榫','示范控火','示范引梭'][z],'teach'],['等一会儿','back']]};
       return {type:'talk',author:apprentices[z]+' · 薪火相传 '+d.taught.length+'/3',stage:3,lines:lessons[z]};
     } else if(it.type==='npc'){
@@ -259,7 +267,7 @@ class Journey {
       const hints=['新做的榫头把船板咬紧了，擦碰礁石也不怕。','让灯盏映着釉色，远远就能接到河灯。','新帆已经挂好了，撑船时能更快再加速。'];
       const fixed=d.fixed.includes(z),found=d.items.includes(z);
       return {type:'talk',author:keepers[z],stage:z,
-        lines:fixed?[hints[z],d.taught.includes(z)?apprentices[z]+'自己就能开工了。':'找到高台的手记，带给镇上的'+apprentices[z]+'吧。']:
+        lines:fixed?[hints[z],d.taught.includes(z)?apprentices[z]+'自己就能开工了。':(canDemonstrate(d,z)?'带着旧物，回镇去找':'找到高台的手记，带给镇上的')+apprentices[z]+'吧。']:
         found?['真的找回'+goods[z]+'了！','趁现在，咱们去试一试。']:crafts[z],
         choices:[[fixed?'去看新花样':found?'去动手':'请带路','lead'],[fixed?'回百工镇':'我自己找',fixed?TOWN:'back']]};
     }
@@ -269,7 +277,7 @@ class Journey {
     if(d.taught.includes(z))return;
     d.taught.push(z);this.max+=10;this.hp=this.max;this.save();
     this.burst(talk.at,GROUND-32,accents[z],24);sound.play('win');
-    this.toast(lessons[z][0]+'  体力上限 +10',4.5);
+    this.toast(d.ruins?.chests.includes('seal')?'匠章上多了一个名字 · '+apprentices[z]+'　体力上限 +10':lessons[z][0]+'  体力上限 +10',4.5);
     this.saying={x:talk.at,until:this.t+5,line:['我的小船能下水了！','第一杯茶，给师傅。','你看，我把桥织上去了！'][z]};
   }
   aimFor(x,y,it=null){
@@ -502,12 +510,14 @@ class Journey {
     }
   }
   update(dt,input){
-    this.t+=dt;this.time+=dt;this.fly(dt);
+    this.t+=dt;this.time+=dt;
+    if(!this.ruins)this.fly(dt);
     for(const k of ['fade','tipTime','echoTime','chainTime'])this[k]=Math.max(0,(this[k]||0)-dt);
     this.shake=Math.max(0,this.shake-39*dt);
-    this.streets.step(dt);
+    if(!this.ruins)this.streets.step(dt);
     this.fire=Math.max(0,this.fire-dt);this.thrill=Math.max(0,this.thrill-dt);this.counter=Math.max(0,this.counter-dt);
-    if(this.river)this.river.step(dt,input);
+    if(this.ruins)this.ruins.step(dt,input);
+    else if(this.river)this.river.step(dt,input);
     else{
     const control=this.approach(dt,input);
     this.roofs.before(dt,control);this.drive(dt,control);this.roofs.after(dt,control);
@@ -521,7 +531,7 @@ class Journey {
       if(f.kind==='spark'){f.x+=f.dx*dt;f.y+=f.dy*dt;f.dy+=390*dt;}
     }
     this.fx=this.fx.filter(f=>f.t>0);
-    if(this.river)return;
+    if(this.river||this.ruins)return;
     const before=this.near;
     this.near=this.closest();
     const it=this.near;

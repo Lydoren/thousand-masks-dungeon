@@ -313,10 +313,11 @@ class Scene {
     }
     const d=j.data,z=j.z;
     if(z===TOWN){
+      if(d.ruins?.awake&&j.time<5)return '若有旧物，修好工坊后就能教镇上的孩子了';
       if(d.lotus.length===9&&!d.letter)return '外公的信，交给小满吧';
       if(d.fixed.length===3&&!d.finished)return '三坊灯火已亮，找小满看灯';
       if(j.time<7)return d.cat?'和小满去寻灯 · 点击场景能走近查看':'点小满登船 · 摸摸橘猫，它认得路';
-      if(d.fixed.length)return '工坊 '+d.fixed.length+'/3  ·  将手记带给工坊旁的学徒';
+      if(d.fixed.length)return '工坊 '+d.fixed.length+'/3  ·  带手记或秘境旧物找学徒';
       return '往西追萤，往东探洞 · 点游记看看新发现';
     }
     if(z===VAULT)return d.bells<3?'找小满敲编钟 · 试着记住五音':'回镇找小满放烟花 · 东边有三条近路';
@@ -330,8 +331,9 @@ class Scene {
     if(state==='atlas') {
       g.drawImage(this.art.atlas,72,40,496,278);
       const [x,y]=atlasPoints[Math.min(4,j.z)];
-      if(j.z!==RIVER)this.tag('所在',x+51,y-24,44,'#8bffe5',12);
-      this.box(404,267,134,35,j.z===RIVER?'#206066':'#891e23');this.text((mobile?'':'6  ')+'月桥渡 · 登船',471,285,15);
+      if(j.z<RIVER)this.tag('所在',x+51,y-24,44,'#8bffe5',12);
+      this.box(99,267,138,35,j.z===RUINS?'#206066':'#891e23');this.text((mobile?'':'7  ')+'百工秘境',168,285,16);
+      this.box(404,267,134,35,j.z===RIVER?'#206066':'#891e23');this.text((mobile?'':'6  ')+'月桥渡 登船',471,285,14);
       for(const [i,[a,b]] of atlasPoints.entries()){
         if(i===4&&!j.data.seen.includes(4))this.tag('未发现',a,b+19,62,'#c8bddb',11);
         if(!mobile)this.tag(i+1,a-38,b+19,16);
@@ -372,11 +374,11 @@ class Scene {
     if(state==='defeat'||state==='pause') {
       this.box(155,65,330,230);
       this.text(state==='pause'?'暂 歇':'歇一歇',320,102,27,amber);
-      const info=j.river?['滑动水面或用方向键掌舵','绕过礁石，点亮九盏灯开启竞渡']:state==='defeat'?['守卫可以绕过，手艺和发现仍保留','回到入口，恢复全部体力']:mobile?
+      const info=j.ruins?(mobile?['按住方向攀爬，跳起后贴墙再跳','长按破墙，按机关旁的提示互动']:['A D 移动　W S 攀梯　空格跳　K 冲刺','J 破墙　F 互动　Tab 路线　M 舆图']):j.river?['滑动水面或用方向键掌舵','绕过礁石，点亮九盏灯开启竞渡']:state==='defeat'?['守卫可以绕过，手艺和发现仍保留','回到入口，恢复全部体力']:mobile?
         ['左右移动，按 ↑ 起跳，靠近后点交互','拳头连击，双箭头闪身，旋涡施展面技']:
         ['A D 移动　空格起跳　S 下落　F 交互','J 连击　K 闪身　L 面技　M 舆图'];
       info.forEach((s,i)=>this.text(s,320,141+i*24,14,paper,302));
-      if(state==='pause'&&!j.river)this.text(mobile?'点纸鸢问路，再点一次更换去处':'R 纸鸢问路，再按一次更换去处',320,185,12,amber);
+      if(state==='pause'&&!j.river)this.text(j.ruins?'打开路线，点已亮起的灯传送':mobile?'点纸鸢问路，再点一次更换去处':'R 纸鸢问路，再按一次更换去处',320,185,12,amber);
       this.tag(this.muted?'开声音':'静音',246,207,75);this.tag('回到首页',384,207,88);
       this.box(226,240,188,39,'#8f1620');
       this.text(state==='pause'?'继续探索':'返回入口',320,260,18);
