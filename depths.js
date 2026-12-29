@@ -12,7 +12,7 @@ class Depths {
     this.way=this.fx=this.drop=null;this.jet=this.pulse=this.cool=0;
     this.swimming=false;this.fallUntil=0;this.path=null;
   }
-  wet(){const p=this.r.j.p;return p.y>1260&&p.x>=-1620;}
+  wet(){const p=this.r.j.p;return p.y>1260&&p.x>=-1620&&p.x<=2832;}
   open(b){
     b.kind='wood';b.h=14;
     if(!this.d.holes.includes(b.hatch))this.d.holes.push(b.hatch);
@@ -85,7 +85,7 @@ class Depths {
   }
   atLoft(){
     const p=this.r.j.p;
-    return p.y===300&&p.x<=-2390;
+    return p.y===300&&p.x>=-2688&&p.x<=-2390;
   }
   ink(){
     const d=this.d,r=this.r,j=r.j;
@@ -285,7 +285,7 @@ class Depths {
     const r=this.r,p=r.j.p,t=r.tick,g=s.g,d=this.d;
     const {sin,cos,round,abs}=Math,cyan='#6efff9';
     const visible=(a,b,w=80)=>a>x-w&&a<x+640+w&&b>y-w&&b<y+360+w;
-    if(x<-2290&&y<=310){
+    if(x<-2290&&x>-3320&&y<=310){
       g.save();g.translate(-2560,300);
       for(const u of [-80,80]){s.rect(u-3,-110,7,110,'#521f29');s.rect(u-3,-110,2,110,'#c17441');}
       s.rect(-89,-106,178,7,'#603125');s.rect(-89,-106,178,2,amber);

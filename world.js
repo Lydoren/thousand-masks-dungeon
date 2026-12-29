@@ -100,7 +100,7 @@ class Journey {
     this.data=loadJourney(this.saveKey);
     this.ai=new MirrorMind();this.kite=new KiteMind();
     this.t=0; this.fx=[]; this.combo=0;
-    this.pending={};this.visit(this.data.zone,this.data.x,true,this.data.y);
+    this.role=new Role(this);this.pending={};this.visit(this.data.zone,this.data.x,true,this.data.y);
   }
   save(){
     if(this.ruins)this.ruins.checkpoint();
@@ -128,7 +128,7 @@ class Journey {
     if(perch)this.p.y=perch.y;
     if(zone===RIVER)this.p.y=y;
     this.lift=Math.max(0,177-this.p.y);
-    this.max=100+d.memo.length*8+(d.boss.length+d.taught.length)*10;
+    this.role.clear();this.max=this.role.health();
     this.hp=entry||zone>=TOWN?this.max:Math.min(this.max,this.hp+20);
     this.camera=clamp(this.p.x-309,0,this.area.width-640);
     this.fx=[];this.pending={};this.shake=0;this.combo=0;this.hitPause=0;this.fade=.34;
@@ -356,8 +356,8 @@ class Journey {
     const skill=type==='skill',rise=p.move==='rise',air=p.move==='air',slam=p.move==='slam',rush=p.move==='rush';
     const counter=this.counter>0&&!skill;
     const heavy=counter||skill||rise||slam||rush||p.seq===2;
-    const reach=skill?(mask===2?325:186):slam?129:rush?116:rise?91:86;
-    const power=counter?54:skill?(mask===2?72:mask===0?50:37):slam?44:rush?27:rise?18:air?[16,18,32][p.seq]:[16,22,32][p.seq];
+    const reach=(skill?(mask===2?325:186):slam?129:rush?116:rise?91:86)+this.role.reach(p,skill);
+    const power=Math.round(this.role.power(p,skill)*(counter?54:skill?(mask===2?72:mask===0?50:37):slam?44:rush?27:rise?18:air?[16,18,32][p.seq]:[16,22,32][p.seq]));
     const force=counter?66:skill?33:slam?42:rush?31:rise?24:[9,12,19][p.seq];
     if(skill) {
       p.cd=4.2-d.perfect.length*.25;
@@ -378,7 +378,7 @@ class Journey {
       if(dist>reach+(m.boss&&!skill?21:0))continue;
       if(!skill&&!slam&&dx*p.face<-(rush?99:m.boss?40:25))continue;
       if(!skill&&(dy>(m.boss?114:76)||dy<-(slam?147:rise?107:78)))continue;
-      far ||= dist>107;p.confirmed=true;
+      far ||= dist>107;if(!p.confirmed)this.role.connect();p.confirmed=true;
       const damage=m.boss&&!m.brace?Math.round(power*1.45):power;
       m.hp=Math.max(0,m.hp-damage);m.hit=.11;m.show=3;
       if(m.boss){
@@ -401,7 +401,7 @@ class Journey {
       this.combo=this.chainTime>0?this.combo+1:1;this.chainTime=1.25;
       if(!skill)p.cd=Math.max(0,p.cd-(heavy?.32:.15));
       if(!m.hp){
-        m.dead=.48;m.wind=null;sound.play('death');
+        m.dead=.48;m.wind=null;this.role.earn(m.boss?66:12,'交手');sound.play('death');
         if(m.boss){
           this.echoTime=0;
           this.kite.learn('boss');this.data.boss.push(this.z);this.max+=10;this.hp=Math.min(this.hp+35,this.max);this.save();
@@ -583,9 +583,10 @@ class Journey {
         this.effect('blast',w.x,GROUND,.3,{rx:w.rx,echo:w.echo});
         if(!p.inv&&Math.abs(p.x-w.x)<w.rx&&p.y>GROUND-(w.move==='skill'?72:55)){
           p.inv=.72;
+          if(this.role.parry(m.x))return;
           if(p.shield){p.shield=0;this.toast('瓷甲护身',1);sound.play('pick');}
           else {
-            this.hp=Math.max(0,this.hp-(m.boss?17:8));this.shake=4;
+            this.hp=Math.max(0,this.hp-this.role.incoming(m.boss?17:8));this.shake=4;
             this.burst(p.x,p.y-38,'#ff594a');sound.play('hurt');
             if(!p.timer)this.begin('hurt',.19);
             p.vx=m.face*174;
@@ -609,7 +610,7 @@ class Journey {
   }
   update(dt,input){
     if(this.hitPause>0){this.hitPause=Math.max(0,this.hitPause-dt);return;}
-    this.t+=dt;this.time+=dt;
+    this.t+=dt;this.time+=dt;this.role.step(dt);
     if(!this.ruins)this.fly(dt);
     for(const k of ['fade','tipTime','echoTime','chainTime'])this[k]=Math.max(0,(this[k]||0)-dt);
     this.shake=Math.max(0,this.shake-39*dt);

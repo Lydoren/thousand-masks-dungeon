@@ -255,8 +255,52 @@ window.InkDragon=(()=>{
     disk(g,0,0,7,black);disk(g,0,0,4,white);disk(g,-6,-5,2,white);
     g.restore();
   }
+  function flood(d,g){
+    // A crest is harmless while gathering. Its white lip is the collision edge.
+    const u=d.crest(),f=d.f,t=d.age;
+    if(u.ready){
+      danger(g,min(d.bank,d.stop),max(d.bank,d.stop),d.prog/d.release,t);
+      const h=R(44*d.prog/d.release);
+      for(let k=0;k<14;k++){
+        const x=R(d.bank-7*f+sin(k*.84+t*4)*9);
+        g.fillStyle=k%2?red:gold;g.fillRect(x,base-R(k*h/14)-3,6,3);
+      }
+      return;
+    }
+    for(let i=0;i<(d.twins?2:1);i++){
+      const x=u.x-i*f*276;
+      if((x-d.bank)*f<0||(x-d.stop)*f>0)continue;
+      const coat=i?'#174866':'#6a1930',tint=i?turq:red,light=i?'#d9ffff':gold;
+      for(let k=30;k>=0;k--){
+        const h=R(4+33*(1-k/31)**2+(3+3*k/30)*sin(k*.44+t*8)),a=R(x-k*f*3);
+        const y=base-h;
+        g.fillStyle=black;g.fillRect(a-2,y-2,8,h+2);
+        g.fillStyle=coat;g.fillRect(a-1,y,7,h);
+        g.fillStyle=tint;g.fillRect(a-1,y,7,min(9,h));
+        g.fillStyle=light;g.fillRect(a-1,y,7,min(3,h));
+        if(k%4===1)g.fillRect(a+1,y-8+(k%5),3,2);
+      }
+      // Curl over the hitbox and break into foam along the leading edge.
+      for(let k=0;k<23;k++){
+        const a=R(x+f*(k-1)),y=R(base-22-14*cos((k-8)*.115)-3*sin(t*8));
+        g.fillStyle=coat;g.fillRect(a-2,y-2,5,min(40,base-y+2));
+        g.fillStyle=tint;g.fillRect(a-2,y,5,7);
+        g.fillStyle=light;g.fillRect(a-2,y,5,3);
+        if(k%5===2){g.fillStyle=white;g.fillRect(a+R(sin(t*6)*4),y-6-k%4,3,3);}
+      }
+      blit(g,d.art.spark,x,base-25,.58);
+    }
+  }
   function showHazards(d,g){
     const {mode:m,age:t,prog:q,x,y,tx,f,art:b}=d;
+    if(m==='flood')flood(d,g);
+    if(d.scales){
+      for(let i=0;i<7;i++){
+        const a=t*1.87+i*PI*2/7;
+        disk(g,R(x+cos(a)*51),R(y+sin(a)*41),5,black);
+        disk(g,R(x+cos(a)*51),R(y+sin(a)*41),3,gold);
+      }
+    }
     if(m==='wind'){
       const a=min(x,tx)-33,h=max(x,tx)+33;
       danger(g,a,h,q,t);
@@ -313,12 +357,21 @@ window.InkDragon=(()=>{
   }
   return class InkDragon{
     constructor(r){this.r=r;this.active=false;}
+    get level(){return this.r.j.role?.difficulty??0;}
+    capacity(){
+      return R((this.encore?735:610)*[1,1.3,1.64][this.level]);
+    }
+    crest(){
+      const ratio=(this.prog-this.release)/(1-this.release);
+      return {x:lerp(this.bank,this.stop+(this.twins?276:0)*this.f,ratio),ready:ratio<0};
+    }
     start(){
       if(this.active)return;
       const p=this.r.j.p,f=p.x< -400?-1:1;
       this.encore=!!this.r.d?.night?.dragon;
       this.mind=new MirrorMind();this.reading='';
-      const hp=this.encore?735:610;
+      const hp=this.capacity();
+      this.rank=this.level;this.previous='';this.station=p.x;this.repeat=0;this.still=0;this.ward=0;
       Object.assign(this,{f,x:lim(p.x-244*f,lo,hi),y:1192,active:true,
         age:0,turn:0,scales:false,rage:false,max:hp,hp,flash:0,orb:null,echo:null});
       this.art=cache[0]??=art(false);
@@ -334,10 +387,11 @@ window.InkDragon=(()=>{
     next(){
       const p=this.r.j.p;
       const attacks=this.rage?['draw','wind','rain','wind']:this.encore?['wind','draw','rain']:['wind','rain'];
-      let mode=attacks[this.turn++%attacks.length];
+      const pattern=!this.rank?attacks:this.rage?['draw','flood','wind','rain','flood']:['wind','flood','rain','draw'];
+      let mode=pattern[this.turn++%pattern.length];
       this.reading='';
       // Teach the first telegraphs unchanged. Adapt the next wind-up, never a committed strike.
-      if((this.rage||this.encore)&&this.turn%2===0&&this.mind.count>=4){
+      if((this.rage||this.encore||this.rank===2)&&this.turn%2===0&&this.mind.count>=4){
         const prediction=this.mind.predict(abs(p.x-this.x)<110?'near':'far');
         if(prediction.confidence>.43){
           const action=prediction.action;
@@ -345,11 +399,21 @@ window.InkDragon=(()=>{
           mode={strike:'rain',dash:'draw',skill:'wind'}[action];
         }
       }
+      if(this.rank){
+        this.still=abs(p.x-this.station)<66?this.still+1:0;this.station=p.x;
+        if(this.turn>1&&this.still>=2){
+          mode=this.previous==='flood'?'rain':'flood';this.reading='守势';
+        }else if(mode===this.previous){
+          mode=pattern[this.turn%pattern.length];if(mode===this.previous)mode=mode==='flood'?'wind':'flood';
+          this.reading='';
+        }
+        this.previous=mode;
+      }
       // Back off before committing. The warning never follows the player's movement.
       this.nextMove=mode;
       const f=p.x<-400?-1:1;
       const standby=lim(p.x-f*(mode==='draw'?259:185),lo,hi);
-      this.go('float',this.rage?.74:.94,standby,mode==='draw'?1116:1092);
+      this.go('float',(this.rage?.74:.94)*[1,.86,.72][this.rank],standby,mode==='draw'?1116:1092);
     }
     updateMode(){
       const p=this.r.j.p;
@@ -360,40 +424,49 @@ window.InkDragon=(()=>{
           this.f=p.x<this.x?-1:1;
           const m=this.nextMove;
           if(m==='wind'){
-            this.go('wind',(this.rage?.86:1.1)-(this.encore?.09:0),lim(p.x+69*this.f,lo,hi),1145);
+            this.go('wind',(this.rage?.86:1.1)-(this.encore?.09:0)-this.rank*.062,lim(p.x+69*this.f,lo,hi),1145);
+          }else if(m==='flood'){
+            this.twins=this.rank===2&&this.rage;
+            this.bank=this.x+this.f*12;this.stop=this.f>0?-3:-818;
+            const warning=this.rank===2?.62:.8;
+            const length=abs(this.stop-this.bank)+(this.twins?276:0);
+            const time=warning+length/(this.rank===2?360:310);
+            this.release=warning/time;this.spent=0;this.surge=false;
+            this.go('flood',time);
           }else if(m==='rain'){
             const offsets=this.rage?[-95,0,95]:[0];
             this.marks=offsets.map(dx=>lim(p.x+dx,-765,-50));
-            this.go(m,1.68);this.spent=0;
+            this.go(m,1.68-.17*this.rank);this.spent=0;
           }else this.go(m,1.03);
           sound.play('warn');break;
         }
         case 'wind':
           this.go('rush',lim(abs(this.tx-this.x)/(this.rage?645:500),.34,.96)*(this.encore?.90:1),this.tx,1149);
           sound.play('dash');break;
-        case 'rain':case 'rush':case 'cast':{
+        case 'flood':case 'rain':case 'rush':case 'cast':{
           this.echo=this.orb=null;
           const u=lim(p.x-this.f*69,lo,hi);
-          const x=this.mode==='rain'?this.x+lim(u-this.x,-148,148):this.x;
-          this.go('rest',this.rage?1.68:2.02,x,1140);break;
+          const x=this.mode==='rain'||this.mode==='flood'?this.x+lim(u-this.x,-148,148):this.x;
+          this.go('rest',(this.rage?1.68:2.02)*[1,.73,.61][this.rank],x,1140);break;
         }
         case 'draw':{
           this.orb={x:this.x+this.f*55,y:this.y+21,back:false,f:this.f,delay:0};
           // A second light enters from the far wing on repeat performances.
           // Leave the same counter window even if the hero hugs the stage edge.
           this.returned=0;
-          if(this.encore){
+          if(this.encore||this.rank===2){
             const x=lim(p.x+this.f*184,-777,-37);
             const delay=max(.42,.78+(abs(this.orb.x-p.x)-abs(x-p.x))/253);
             this.echo={x,y:1154,back:false,f:-this.f,delay};
           }
-          this.go('cast',this.encore?4.65:2.75);sound.play('skill');break;
+          this.go('cast',this.echo?4.65:2.75);sound.play('skill');break;
         }
         case 'fall':
           this.active=false;this.r.dragonWin();break;
       }
     }
     damage(n){
+      if(!this.hp||!this.active)return;
       const r=this.r,j=r.j;
       const a=this.x+this.f*24;
       this.hp=max(0,this.hp-n);this.flash=.106;
@@ -409,9 +482,11 @@ window.InkDragon=(()=>{
     }
     hit(p,skill){
       if(!this.active||!this.hp)return false;
-      const wide=p.move==='rise'||p.move==='slam',reach=skill?200:p.move==='rush'?139:wide?118:97;
+      const role=p===this.r.j.p?this.r.j.role:null;
+      const wide=p.move==='rise'||p.move==='slam';
+      const reach=(skill?200:p.move==='rush'?139:wide?118:97)+(role?.reach?.(p,skill)||0);
       for(const o of [this.orb,this.echo]){
-        if(!o||o.back||o.delay>0||abs(p.x-o.x)>reach||abs(p.y-40-o.y)>=75)continue;
+        if(this.rank&&p!==this.r.j.p||!o||o.back||o.delay>0||abs(p.x-o.x)>reach||abs(p.y-40-o.y)>=75)continue;
         p.face=-o.f;o.back=true;
         this.r.ripple(o.x,o.y,turq,60);sound.play('heavy');
         return true;
@@ -422,8 +497,11 @@ window.InkDragon=(()=>{
       // In an encore the red dragon's scales also turn away frontal jabs.
       const edge=p.move==='rush'||p.move==='rise'||p.move==='slam';
       const check=this.mode==='wind'&&this.prog>=.36&&edge;
-      if(this.scales&&!edge&&!skill){
+      const single=!skill&&!edge&&p.move!=='air';
+      if(p===this.r.j.p)this.repeat=single?this.repeat+1:0;
+      if(this.scales&&!edge&&!skill&&(single||!this.rank)){
         if(!this.flash){this.flash=.11;this.r.ripple(this.x,this.y,gold,28);sound.play('wood');}
+        if(this.rank)this.damage(max(1,R(3*(role?.power?.(p,skill)??1))));
         return false;
       }
       if(this.scales||check){
@@ -434,15 +512,24 @@ window.InkDragon=(()=>{
       }
       if(check)this.go('rest',1.85,this.x,1141);
       const raw=check?73:skill?44:({slam:46,rush:34,rise:29,air:24})[p.move]||[16,20,31][p.seq||0];
-      this.damage(R(raw*(this.mode==='rest'?1.28:this.mode==='roar'?.5:1)));
+      const stale=this.rank&&single&&this.repeat>4;
+      const factor=stale?(this.rank===2?.26:.44):1;
+      const opening=this.mode==='rest'?1.28:this.mode==='roar'?.5:1;
+      this.damage(max(1,R(raw*opening*factor*(role?.power?.(p,skill)??1))));
       return true;
     }
     step(dt){
       if(!this.active)return;
       const r=this.r,p=r.j.p;
+      if(this.rank!==this.level){
+        this.rank=this.level;
+        const cap=this.capacity();this.hp=this.hp?max(1,R(this.hp*cap/this.max)):0;this.max=cap;
+        if(!this.rank&&!this.encore)this.scales=false;
+      }
       this.age+=dt;this.flash=max(0,this.flash-dt);
+      if(this.scales&&this.rank&&(this.ward-=dt)<=0)this.scales=false;
       if(!this.rage&&this.hp>0&&this.hp<=this.max*.52){
-        this.rage=true;this.scales=this.encore;this.art=cache[1]??=art(true);this.turn=0;this.echo=this.orb=null;
+        this.rage=true;this.scales=this.encore||this.rank>0;this.ward=4.75;this.art=cache[1]??=art(true);this.turn=0;this.echo=this.orb=null;
         this.go('roar',1.14,this.x,1073);
         r.ripple(this.x,this.y,red,124);sound.play('boss');
       }
@@ -453,6 +540,18 @@ window.InkDragon=(()=>{
         this.x=lerp(this.ox,this.tx,q);this.y=this.ty;
         if(!this.contact&&abs(p.x-this.x)<46&&p.y>1130){
           this.contact=true;r.hurt(this.rage?16:11,this.x,this.y);
+        }
+      }else if(m==='flood'){
+        const u=this.crest();
+        if(!u.ready){
+          if(!this.surge){this.surge=true;sound.play('splash');r.j.shake=max(r.j.shake,4);}
+          for(let i=0;i<(this.twins?2:1);i++){
+            const x=u.x-i*f*276;
+            if((this.spent&(1<<i))||(x-this.bank)*f<0||(x-this.stop)*f>0)continue;
+            if(abs(x-p.x)<28&&p.y>1146){
+              this.spent|=1<<i;r.hurt(this.rage?21:17,x,base-13);
+            }
+          }
         }
       }else if(m==='rain'){
         const i=this.spent;
@@ -483,7 +582,7 @@ window.InkDragon=(()=>{
           }
         }
         if(this.active&&this.hp>0&&!this.orb&&!this.echo){
-          if(this.returned)this.go('rest',2.23,this.x,1141);
+          if(this.returned)this.go('rest',2.23-.23*this.rank,this.x,1141);
           else this.updateMode();
         }
       }else if(m==='rest'){
@@ -527,15 +626,15 @@ window.InkDragon=(()=>{
     hud(s){
       if(!this.active)return;
       const m=this.mode,c=this.rage?'#ff7353':turq;
-      const counter=this.encore?'双珠 · 迎面连续出拳':'出拳打回墨珠';
+      const counter=this.encore||this.rank===2?'双珠 · 迎面连续出拳':'出拳打回墨珠';
       const tip=({enter:this.encore?'返场 · 留意双珠':'靠近龙首连击',float:'看清起势',wind:'冲撞 · 跳起或闪身',rush:'跃过龙首',
-        rest:'破绽 · 近身连击',rain:'落墨 · 离开红线',roar:'墨龙化赤 · 留意墨珠',
+        flood:this.twins?'双潮 · 连跳或闪身':'墨潮 · 跳过白浪',rest:this.rank&&this.repeat>4?'换招 · 挑空或面技':'破绽 · 近身连击',rain:'落墨 · 离开红线',roar:'墨龙化赤 · 留意墨珠',
         draw:counter,cast:(!this.orb||this.orb.back)&&(!this.echo||this.echo.back)?'反击成功':counter,fall:'墨散龙归'})[m];
       s.tag(this.scales?'金鳞护身':this.rage?'赤影墨龙':'戏台墨龙',173,63,71,c,14);
       s.rect(215,56,146,14,black);s.rect(217,58,142,10,'#7a3932');s.rect(218,59,140,8,'#281329');
       s.rect(218,59,140*this.hp/this.max,8,c);s.rect(218,59,140*this.hp/this.max,2,white);
-      const lead=this.scales?'金鳞 · 挑空或面技':m==='wind'&&this.prog>.36?'此刻突刺可截龙':this.reading&&m==='float'?'看破'+this.reading+' · '+({rain:'落墨',wind:'冲撞',draw:'墨珠'})[this.nextMove]:tip;
-      s.tag(lead,441,63,146,['wind','rain','cast','draw'].includes(m)?gold:white,13);
+      const lead=this.scales&&!['flood','rush','rain','cast','draw','wind'].includes(m)?'金鳞 · 挑空或面技':m==='wind'&&this.prog>.36?'此刻突刺可截龙':this.reading&&m==='float'?'看破'+this.reading+' · '+({rain:'落墨',wind:'冲撞',draw:'墨珠',flood:'墨潮'})[this.nextMove]:tip;
+      s.tag(lead,441,63,146,['wind','rain','cast','draw','flood'].includes(m)?gold:white,13);
     }
   };
 })();

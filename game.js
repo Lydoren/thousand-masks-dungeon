@@ -4,7 +4,7 @@
   const art=document.getElementById('art'),main=document.getElementById('main'),guide=document.getElementById('guide');
   const ui=document.body.dataset,images={},painter=new Scene(canvas,images);
   let rotated=false,mobile=matchMedia('(pointer:coarse)').matches,ready=false;
-  let journey,craft,talk,perfect,book,chimes,muted=false;
+  let journey,craft,talk,perfect,book,chimes,folio,rescue,muted=false;
   const keys={KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',KeyS:'down',ArrowDown:'down',
     ArrowUp:'jump',KeyW:'jump',Space:'jump',KeyJ:'strike',KeyK:'dash',ShiftLeft:'dash',KeyL:'skill',KeyU:'rise'};
   const held=new Map(),input={};
@@ -133,6 +133,35 @@
     if(ui.state==='reward'&&journey.z===2)journey.toast('织锦轻身 · 跳起后再跳一次，可登更高处',4);
     setState('play');
   }
+  function openFolio(type){
+    if(journey.ruins)journey.ruins.chart=false;
+    journey.role.pending=null;
+    folio=new Folio(journey,type);setState('folio');sound.play('click');
+  }
+  function decidePage(action){
+    if(!action)return;
+    if(action==='close'){resume();return;}
+    if(action==='rescue'){
+      if(journey.role.count!==4)return;
+      rescue=window.rescue=new Rescue(journey);setState('rescue');sound.play('boat');return;
+    }
+    if(!journey.ruins)travel(RUINS);
+    if(action==='duel'){
+      journey.ruins.warp(sagas[folio.chapter][0]);journey.role.challenge(folio.chapter);
+    }else journey.ruins.warp(action);
+    resume();
+  }
+  function finishBoat(){
+    if(rescue.won&&!rescue.saved){
+      rescue.saved=true;
+      if(!journey.role.d.ending)journey.role.earn(180,'归来');
+      journey.role.d.ending++;journey.save();
+    }
+    if(rescue.finished){
+      if(rescue.won){journey.ruins?.warp('market');journey.toast('十二个孩子，一个没少。街坊请你们回去唱一出团圆戏。',4.6);resume();}
+      else openFolio(1);
+    }
+  }
   function toggleSound(){
     painter.muted=muted=!muted;sound.setMuted(muted);
     if(!muted){sound.unlock();sound.play('pick');}
@@ -142,6 +171,19 @@
     const k=e.code,s=ui.state;
     if(e.altKey||e.ctrlKey||e.metaKey||!ready)return;
     if((e.target===slot||e.target===side)&&(k==='Space'||k==='Enter'))return;
+    if(s==='folio'||s==='rescue'){
+      e.preventDefault();if(e.repeat)return;
+      if(s==='folio')decidePage(folio.key(k));
+      else if(k==='Escape'){rescue.finished=true;finishBoat();}
+      else rescue.key(k);
+      return;
+    }
+    if(s==='play'&&!journey.river&&['KeyI','KeyO','KeyG','KeyH','KeyY','KeyT'].includes(k)){
+      e.preventDefault();if(e.repeat)return;
+      if(k==='KeyI'||k==='KeyO')openFolio(Number(k==='KeyO'));
+      else if(!journey.ruins?.chart)journey.role.request(artKeys.indexOf(k.slice(-1)));
+      return;
+    }
     if(!(s==='play'&&journey.ruins&&['KeyE','Tab','KeyH'].includes(k))&&!keys[k]&&!['KeyF','KeyR','KeyM','KeyB','KeyC','KeyQ','KeyP','Escape','Enter'].includes(k)&&!/^Digit[1-7]$/.test(k))return;
     e.preventDefault();
     if(e.repeat)return;
@@ -151,7 +193,7 @@
       if(r&&(k==='Tab'||r.chart&&k==='Escape')){r.chart=!r.chart;clear();}
       else if(r?.chart&&k!=='KeyP'&&k!=='KeyM')return;
       else if(r&&k==='KeyE')r.night.hook();
-      else if(r&&(k==='KeyH'||k==='KeyC'))r.night.pet();
+      else if(r&&k==='KeyC')r.night.pet();
       else if(r&&k==='KeyR')r.hint();
       else if(k==='KeyM')setState('atlas');
       else if(k==='KeyP'||k==='Escape')setState('pause');
@@ -196,14 +238,21 @@
     if(e.pointerType!=='mouse')mobile=true;
     canvas.setPointerCapture(e.pointerId);
     const [x,y]=point(e),s=ui.state;
+    if(s==='folio'){decidePage(folio.tap(x,y));return;}
+    if(s==='rescue'){rescue.tap(x,y);return;}
     if(s==='play'){
       const j=journey,wx=x+Math.round(j.camera),wy=y-Math.round(j.lift);
       if(y<47&&x>=590){setState('pause');return;}
+      if(!j.river&&!j.ruins?.chart){
+        if(y<48&&x<52){openFolio(0);return;}
+        if(j.ruins&&y<44&&x>171&&x<363){openFolio(x>253?1:0);return;}
+        if(mobile&&!j.ruins?.deep.wet())for(const [i,[a,b]] of artButtons.entries())if(Math.hypot(x-a,y-b)<23){j.role.request(i);return;}
+      }
       if(j.ruins){
         if(y<47&&x>=511)setState('atlas');
         else if(y<47&&x>=433){j.ruins.chart=!j.ruins.chart;clear();}
         else if(y<47&&x>=369&&!j.ruins.chart)j.ruins.hint();
-        else if(y<51&&x<58&&!j.ruins.chart)j.ruins.night.swap();
+        else if(y<65&&x<165&&!j.ruins.chart)j.ruins.night.swap();
         else {
           const k=j.ruins.tap(x,y,mobile);
           if(k)press(e.pointerId,k);
@@ -313,11 +362,13 @@
         if(ui.state==='play'){
           j.update(step,input);
           if(j.ruins?.exit!=null)travel(j.ruins.exit);
+          if(j.ruins?.rescue){j.ruins.rescue=false;decidePage('rescue');}
           if(j.ruins)sound.step(j.ruins.ambient,step);
           else sound.step(j,step);
           if(j.aim?.it&&j.near===j.aim.it&&j.p.grounded&&j.hp)interact(j.aim.it);
           if(!j.hp){sound.play('death');setState('defeat');}
-        }else if(ui.state==='chimes')chimes.update(step);
+        }else if(ui.state==='rescue'){rescue.step(step,input);finishBoat();}
+        else if(ui.state==='chimes')chimes.update(step);
         else if(ui.state==='craft'){
           craft.update(step);
           if(craft.done){
@@ -327,7 +378,9 @@
         remaining-=step;
       }
       if(ui.state==='play'&&now-lastSave>2000){j.save();lastSave=now;}
-      if(ui.state==='book')book.draw(painter,delta,mobile);
+      if(ui.state==='folio')folio.draw(painter,delta);
+      else if(ui.state==='rescue')rescue.draw(painter,mobile);
+      else if(ui.state==='book')book.draw(painter,delta,mobile);
       else if(ui.state==='chimes')chimes.draw(painter,mobile);
       else{
         if(j.ruins)j.ruins.draw(painter,input,mobile,ui.state==='play');
@@ -346,7 +399,7 @@
     try{muted=localStorage.getItem('masks.pixel.muted')==='true';}catch{}
     painter.muted=muted;if(muted)sound.setMuted(true);
     images.opening={src:art.src};
-    await Promise.all([...maps,'under','coral','crown','market','stage','pool','wheel','forge','skyloom','portrait','atlas','masks','final','portraits','chimes','book'].map(name=>{
+    await Promise.all([...maps,'faces','flood','shu','sand','rainlane','docks','under','coral','crown','market','stage','pool','wheel','forge','skyloom','portrait','atlas','masks','final','portraits','chimes','book'].map(name=>{
       const img=images[name]=new Image();img.src='assets/'+name+'.webp';return img.decode();
     }));
     let current=1;

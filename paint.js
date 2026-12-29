@@ -184,6 +184,7 @@ class Scene {
     }
     if(p.shield){g.strokeStyle='#94f6ff';g.lineWidth=2;g.beginPath();g.arc(p.x,p.y-42,51,0,Math.PI*2);g.stroke();}
     for(const f of j.fx)if(f.kind!=='trail')this.effect(f,t);
+    j.role.draw?.(this);
     g.restore();
     if(j.fire>0)j.fireworks(this,4.8-j.fire);
   }
@@ -250,6 +251,7 @@ class Scene {
     this.rect(48,32,105,11,'#100f21');this.rect(49,33,103,9,'#c67b29');this.rect(50,34,101,7,ink);
     this.rect(51,35,99*(1-p.cd/(4.2-d.perfect.length*.25)),5,'#44f8cd');
     g.drawImage(this.art.portrait,6,5,51,48);
+    j.role.hud(this,mobile);
     if(d.mask!==-1)this.text((mobile?'':'Q ')+skills[d.mask],58,52,12,amber,92,'left');
     this.box(181,8,67,30);this.text(mobile?'游记':'B 游记',214,24,14,amber);
     this.box(253,5,134,33,'#231228');

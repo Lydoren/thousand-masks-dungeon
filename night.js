@@ -22,6 +22,13 @@ const spawns=[
   ['reed','fish',1940,816,1740,2110],
   ['blade','puppet',2430,253,2380,2512,false,106]
 ];
+// Patrols occupy different levels; the roofs and lower roads remain traversable.
+for(const [index,[origin,sign,kind]] of [[-2688,-1,'opera'],[-5056,-1,'apsara'],[2832,1,'umbrella'],[5200,1,'tide']].entries()){
+  for(const [k,[lo,hi,y,monster]] of [[490,793,816,kind],[1510,1820,816,kind],[1160,1550,1192,index%2?'fish':'puppet'],[350,716,410,index%2?'crow':'apsara']].entries()){
+    const a=origin+sign*lo,b=origin+sign*hi;
+    spawns.push(['road'+index+k,monster,(a+b)/2,y,Math.min(a,b),Math.max(a,b),k===1]);
+  }
+}
 const nearNight=(p,x,y,w=68,h=48)=>Math.abs(p.x-x)<w&&Math.abs(p.y-y)<h;
 class LanternWalk {
   constructor(r){
@@ -46,6 +53,7 @@ class LanternWalk {
   }
   guide(){
     const r=this.r,p=r.j.p,d=r.d,n=this.s;
+    if(r.lands.side())return false;
     if(r.deep.guide())return true;
     if(p.x>=0)return false;
     const options=[];
@@ -71,14 +79,15 @@ class LanternWalk {
   }
   inkWin(id,x,y){
     const r=this.r;
-    if(!this.s.ink.includes(id))this.s.ink.push(id);
-    this.gain(x,y,2);r.deep.reward(id);r.j.kite.learn('ink');
+    if(!id.startsWith('guest')&&!this.s.ink.includes(id))this.s.ink.push(id);
+    this.gain(x,y,2);r.deep.reward(id);r.j.role.win(id);
+    r.j.role.earn(id==='smith'||/^road.1$/.test(id)?56:17,'交手');r.j.kite.learn('ink');
     r.j.hp=Math.min(r.j.max,r.j.hp+9);
     r.j.save();
   }
   dragonWin(){
     const r=this.r,n=this.s;
-    n.dragon++;this.gain(-420,1108,6);
+    n.dragon++;r.j.role.earn(105,'降龙');this.gain(-420,1108,6);
     n.style=3;this.confetti=4;
     r.j.hp=r.j.max;r.j.save();sound.play('win');
     r.j.toast(n.dragon===1?'墨龙回到影幕 · 习得「龙吟」，出招时还能护体':'墨龙谢幕 · 已合演 '+n.dragon+' 场',4);
@@ -93,6 +102,8 @@ class LanternWalk {
       return false;
     }
     if(r.shield||this.guard||p.inv||this.line)return false;
+    if(j.role.parry(x))return false;
+    n=j.role.incoming(n);if(j.role.duel)j.role.duel.hits++;
     j.hp=Math.max(0,j.hp-n);r.shield=.88;p.inv=.45;j.shake=4;
     j.burst(p.x,p.y-38,'#ff6947',10);sound.play('hurt');
     this.flash(p.x,p.y-71,'−'+n,'#ff745e');this.chainLife=0;
@@ -187,7 +198,7 @@ class LanternWalk {
     if(this.flock.guarded&&!boss)return true;
     if(hit||boss){
       if(boss||this.flock.lastTarget){
-        r.mover.confirm(p.move);
+        r.mover.confirm(p.move);j.role.connect();
         if(this.counter>0){
           this.counter=0;
           const enemy=this.flock.lastTarget;
@@ -337,8 +348,8 @@ class LanternWalk {
     if(this.flock.aim())return key('U 挑空　按住 J 追打　空中 U 砸地','挑 → 长按击追打 → 空中砸');
     if(p.x>=-1610&&p.x< -1480&&p.y===816&&!n.show)return '右边有盏投影灯，走近后留影 →';
     if(p.x< -1005&&p.x> -1410&&p.y===816&&!n.show)return n.act?'→ 到右边的金台演一段':'← 先去灯前留影';
-    if(p.x< -2000&&p.y===816&&r.d.lion&&r.d.broken.includes('lantern'))return '右边有辆戏车，可以找小满换面技 →';
-    if(p.x< -2000&&p.y===816&&r.d.lion)return key('靠近裂墙按住 J　 C 摸摸阿绒','长按击破墙 · 点阿绒摸摸头');
+    if(p.x>=-2688&&p.x< -2000&&p.y===816&&r.d.lion&&r.d.broken.includes('lantern'))return '右边有辆戏车，可以找小满换面技 →';
+    if(p.x>=-2688&&p.x< -2000&&p.y===816&&r.d.lion)return key('靠近裂墙按住 J　 C 摸摸阿绒','长按击破墙 · 点阿绒摸摸头');
     if(p.x>=-175&&p.x<0&&p.y===816)return '前方照影崖 · 寻回三枚匠印 →';
     if(p.x< -80&&p.x> -620&&p.y===816)return '← 井下能敲鼓唤龙　　　照影崖 →';
     return '';
