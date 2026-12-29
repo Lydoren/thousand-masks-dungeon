@@ -4,6 +4,9 @@
 class Rescue {
   constructor(j){
     this.j=j;
+    this.allies=j.data?.ruins?.wilds?.done||[];
+    this.lamp=!!j.data?.prologue?.lantern;
+    this.name=actors[j.data?.prologue?.hero??j.role?.hero??0][0];
     this.people=[0,1,2,3].map(hero=>({hero,weapon:0,action:'row',phase:0,face:1}));
     this.order=[1,3,2,0];
     const who=j.role?.hero??0;
@@ -21,11 +24,11 @@ class Rescue {
     this.face=({red:0,blue:1,gold:2})[mode];
     if(mode==='sail'){
       this.target=this.route[this.course];this.progress=0;
-      this.period=[3.8,3.16,2.68][this.rank];this.lane=this.drift=Math.round(this.drift);
+      this.period=[3.8,3.16,2.68][this.rank]+(this.allies.includes(15)?.48:0);this.lane=this.drift=Math.round(this.drift);
     }
     if(mode==='peg'){this.beat=0;this.wait=.35;}
     if(mode==='sprint'){this.wait=.1;this.charge=0;}
-    if(mode==='dock'||mode==='missing')this.wait=mode==='dock'?.85:2.4;
+    if(mode==='dock'||mode==='missing')this.wait=mode==='dock'?.85:this.allies.includes(16)?1.46:2.4;
   }
   error(){
     this.wrong=.84;this.misses++;this.retries++;this.shake=.25;sound.play('fail');
@@ -68,7 +71,7 @@ class Rescue {
     if(this.pins===3){this.next('sprint');this.wait=.72;}
   }
   get needle(){return .5-.48*Math.cos(this.beat);}
-  get radius(){return Math.min(.48,[.26,.185,.143][this.rank]+this.retries*.09);}
+  get radius(){return Math.min(.48,[.26,.185,.143][this.rank]+this.retries*.09+(this.allies.includes(17)?.065:0));}
   pull(){
     if(this.wait>0)return;
     if(this.mode==='dock'||this.mode==='missing'){
@@ -77,7 +80,7 @@ class Rescue {
       for(let i=0;i<count;i++)this.queue.push({id:this.called++,age:-i*.18});
     }else if(this.mode==='peg')this.hammer();
     else if(this.mode==='sprint'&&this.oars<6){
-      this.wait=.58;this.surge=.53;this.oars++;sound.play('boat');
+      this.wait=this.allies.includes(18)?.41:.58;this.surge=.53;this.oars++;sound.play('boat');
       if(this.oars===6){this.spark=.34;this.next('break');sound.play('skill');}
     }else if(this.mode==='home'&&this.age>=11.5)this.finished=true;
   }
@@ -270,6 +273,15 @@ class Rescue {
     if(m==='break')bx+=440*ease(age/2.25);
     if(home){bx=248+67*ease(age/2.4);by=278;}
     by+=sin(t*4)*2-this.surge*5;
+    if(this.lamp||this.allies.includes(18)){
+      const x=bx+105,y=by-72+sin(t*4)*5;
+      glow(x,y,34,'#ffbf4d');line(bx+94,by-23,x,y,1,gold);
+      for(let k=-9;k<=9;k++){
+        pix(x+k,y-7+abs(k)*.58,1,15-abs(k),k%3?'#ff7b2d':gold);
+        pix(x-18+abs(k)*.46,y+k,6,1,gold);
+      }
+      pix(x+5,y-3,3,3,night);pix(x+5,y-3,1,1,light);
+    }
     const scale=travelling?.84:1;
     if(boarding){
       // A physical gangplank links the roof steps and the bow.
@@ -400,7 +412,7 @@ class Rescue {
     }
     if(this.face!==undefined){
       const a=this.face;
-      if(!a)caption('沈照','十年前，师父来接我们。今天，换咱们去！');
+      if(!a)caption(this.name,this.lamp?'师父，您留下的灯还亮着。今天，换咱们去！':'十年前，师父来接我们。今天，换咱们去！');
       if(a===1)caption('青禾','前头是暗滩！看我的红伞，绕过去！');
       if(a===2)caption('燕绯','飘带尽头就是学堂。孩子们，都来窗边！');
       s.tag(this.wrong?'再看一眼号令，换张脸谱':'变脸传号　'+names[a]+' · '+orders[a],320,245,288,this.wrong?red:gold,15);
@@ -414,25 +426,29 @@ class Rescue {
       s.text(mobile?'点相应的脸谱传令':'按 1、2、3 选脸谱　·　F 请同伴传令',320,343,13,light);
     }else if(travelling){
       const left=this.course<3;
-      caption(left?'燕绯':'青禾',left?'石壁上的飞天衣带，画的就是这条水路。':'伞底下全是礁石。跟住金线，别松手！');
+      if(this.allies.includes(15)&&this.course===0)caption('燕叔','雪关起了烽火，你们还有时间，稳住舵！');
+      else caption(left?'燕绯':'青禾',left?'石壁上的飞天衣带，画的就是这条水路。':'伞底下全是礁石。跟住金线，别松手！');
       s.tag('航标 '+this.course+' / '+this.route.length,320,97,106,gold,13);
       hint(this.wrong?'擦到礁石！船速放缓，再对准金线':mobile?'点水面换航道 · 沿金线走，避开红伞':'W / S 换航道 · 走金线，避红伞　或按 1、2、3',this.wrong?red:light);
     }else if(boarding){
       const last=m==='missing';
-      if(last&&age<1.75)caption('沈照','九、十、十一……还差一个！');
+      if(last&&this.allies.includes(16)&&age<1.46)caption('阿禾','听，窗子后面有人应我的芦笙！');
+      else if(last&&age<1.75)caption('沈照','九、十、十一……还差一个！');
       else if(last)caption('孩子','我去拿先生的点名簿了！船上也要点名！');
       else caption('沈照',this.aboard>=8?'九、十、十一……还差一个！':'小手抓住绳结！一个跟一个，别怕。');
       const v=last&&age<1.75?'窗边还有个孩子！':this.called===12?'十二个，一个都没少！':(mobile?'点这里':'按 F')+(last?'　拉他上船！':'　拉绳接孩子　'+this.aboard+' / 12');
       hint(v,last?gold:ice,330);
     }else if(m==='peg'){
-      caption('秦烈','龙骨要散了！趁浪头落下，把木榫砸回去！');
+      if(this.allies.includes(17))caption('秦烈','篾婆用青篾扎住了龙骨，趁现在砸紧木榫！');
+      else caption('秦烈','龙骨要散了！趁浪头落下，把木榫砸回去！');
       const left=163,w=314;
       s.tag(['船身','龙骨','桅座'][this.pins]+'　'+this.pins+'/3',320,271,122,gold,14);
       pix(left-3,288,w+6,18,night);pix(left,291,w,12,'#5b2d39');pix(left+w*(.5-this.radius),291,w*this.radius*2,12,gold);
       pix(left+this.needle*w-4,283,8,28,night);pix(left+this.needle*w-2,285,4,24,ice);
       hint(this.wrong?'稍等一拍，金区更宽了':'白针进入金区时'+(mobile?'点一下':'按 F')+'　·　砸紧木榫',this.wrong?red:light);
     }else if(m==='sprint'){
-      caption(this.oars<3?'秦烈':'众人',this.oars<3?'一船冲不开！六条小船，跟我排成雁阵！':'一、二！一、二！把他们带回家！');
+      if(this.allies.includes(18)&&this.oars<3)caption('小满','鱼灯都跟上了，顺着灯火一起划！');
+      else caption(this.oars<3?'秦烈':'众人',this.oars<3?'一船冲不开！六条小船，跟我排成雁阵！':'一、二！一、二！把他们带回家！');
       for(let i=0;i<6;i++){
         pix(195+i*42,285,38,12,night);pix(197+i*42,287,34,8,this.oars>i?gold:'#495676');
       }
@@ -443,7 +459,7 @@ class Rescue {
     }else if(home){
       const lines=[
         ['十年前的江上','陆九川','人齐了没？'],
-        ['那一夜，我们只数了上岸的孩子。','沈照','师父……我们忘了数撑船的人。'],
+        ['那一夜，我们只数了上岸的孩子。',this.name,'师父……我们忘了数撑船的人。'],
         ['今夜，孩子在头船上翻开点名簿。','孩子','十三，十四，十五……十六！'],
         ['十二个孩子，四个撑船的人。','众人','师父，人齐了！'],
         ['明年开春，学堂里添了一堂造船课。','孩子','先生，这回，换我学掌舵吧。']

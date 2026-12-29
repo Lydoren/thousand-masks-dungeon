@@ -9,6 +9,9 @@
     ArrowUp:'jump',KeyW:'jump',Space:'jump',KeyJ:'strike',KeyK:'dash',ShiftLeft:'dash',KeyL:'skill',KeyU:'rise'};
   const held=new Map(),input={};
   const side=document.getElementById("side"),slot=document.getElementById('slot'),firstLine=guide.textContent;
+  const memory=document.getElementById('memory');
+  let prelude;
+  const played=()=>!!(journey.data.prologue?.finished||journey.data.ruins?.visited||journey.data.seen.length>1);
   const choose=['KeyF','Space','Enter','KeyJ'];
   function layout(){
     const {clientWidth:w,clientHeight:h}=document.documentElement;
@@ -39,10 +42,14 @@
   function press(id,key){
     if(!key||held.get(id)===key)return;
     held.set(id,key);sync();
-    if(['jump','strike','skill','dash','rise'].includes(key))journey.press(key);
+    if(['jump','strike','skill','dash','rise'].includes(key)){
+      if(ui.state==='prelude')prelude.pending[key]=.16;
+      else journey.press(key);
+    }
   }
   function music(){
     if(document.hidden||['pause','defeat'].includes(ui.state))sound.scene('pause');
+    else if(ui.state==='prelude')sound.scene(prelude.paused?'pause':prelude.check?'river':'town');
     else if(ui.state==='final')sound.scene('end');
     else if(ui.state==='title'||journey.z===TOWN)sound.scene('title');
     else sound.scene(journey.ruins?.score()||maps[journey.z]);
@@ -61,25 +68,66 @@
         let other=false;
         try{other=!!localStorage.getItem('masks.pixel.journey.'+(3-journey.slot));}catch{}
         side.textContent=journey.z===RUINS?'逛百工镇':'续游'+places[journey.z];
+        memory.hidden=false;
+        memory.textContent=played()?'重温序章':'直接探索';
         slot.hidden=!journey.saved||!(moved||other);
         guide.textContent=!journey.saved?'浏览器未开启存档 · 本次进度临时保留':moved?
-          d.ruins?.night?.old&&!d.ruins.night.started?'新夜市已开 · 旧址可从路线图返回':'存档 '+journey.slot+'　影偶 '+(d.ruins?.night?.cuts.length||0)+'/3　工坊 '+d.fixed.length+'/3':firstLine;
+          d.ruins?.night?.old&&!d.ruins.night.started?'新夜市已开 · 旧址可从路线图返回':'存档 '+journey.slot+'　影偶 '+(d.ruins?.night?.cuts.length||0)+'/3　工坊 '+d.fixed.length+'/3':d.prologue?.started?'继续序章 · '+(d.prologue.check?'渡江救人':'初试身手'):firstLine;
         slot.textContent=other?'切换到存档 '+(3-journey.slot):'另开存档';
       }
       main.ariaLabel=final?'再入地宫':'进入地宫';
     }
     music();
   }
-  function start(other=false){
+  function beginPrelude(replay){
+    prelude=window.prelude=new Prelude(journey,replay);
+    setState('prelude');
+  }
+  function settle(){
+    if(!prelude.done)return;
+    const {replay,skip,lantern}=prelude;
+    prelude=window.prelude=null;
+    if(replay){
+      const d=journey.data;
+      const gained=lantern&&!skip&&!d.prologue?.lantern;
+      if(gained){
+        d.prologue={...d.prologue,finished:true,lantern:true};
+        journey.save();
+      }
+      setState('title');
+      if(gained)guide.textContent='师父的鱼灯已带回 · 探索时能替你挡一次重伤';
+      // 移动端结束触摸后还会合成一次点击，避免它落到刚重现的首页按钮。
+      memory.disabled=true;setTimeout(()=>memory.disabled=false,300);
+      return;
+    }
+    if(journey.z!==RUINS)travel(RUINS);
+    setState('play');
+    if(!skip){
+      const r=journey.ruins;
+      if(lantern){r.night.gain(journey.p.x,journey.p.y-60,5);journey.save();}
+      journey.toast('十年后 · 江心困着十二个孩子。这次，咱们一起撑船。',4.2);
+      journey.data.prologue.intro=1;journey.save();
+    }
+  }
+  function start(other=false,direct=false){
     if(!ready)return;
     sound.unlock();sound.play('click');
     if(ui.state==='title'){
+      if(!other&&!direct&&!played()){beginPrelude(false);return;}
       if(!other&&journey.z!==RUINS)travel(RUINS);
       else if(other&&journey.z===RUINS)travel(TOWN);
     }
     if(!journey.hp)journey.visit(journey.z,spawn(journey.z),true);
     setState('play');
   }
+  memory.addEventListener('click',()=>{
+    if(!ready||ui.state!=='title')return;
+    if(!played()){
+      if(journey.data.prologue)journey.data.prologue.finished=true;
+      start(false,true);journey.save();return;
+    }
+    sound.unlock();sound.play('click');beginPrelude(true);
+  });
   main.addEventListener('click',()=>start());
   side.addEventListener('click',()=>start(true));
   slot.addEventListener('click',()=>{
@@ -170,7 +218,15 @@
   addEventListener('keydown',e=>{
     const k=e.code,s=ui.state;
     if(e.altKey||e.ctrlKey||e.metaKey||!ready)return;
-    if((e.target===slot||e.target===side)&&(k==='Space'||k==='Enter'))return;
+    if(s==='title'&&(e.target===slot||e.target===side||e.target===memory)&&(k==='Space'||k==='Enter'))return;
+    if(s==='prelude'){
+      e.preventDefault();if(e.repeat)return;
+      const was=prelude.stage,paused=prelude.paused;
+      prelude.key(k);
+      if(!paused&&!prelude.paused&&was!=='choice'&&was!=='boat'&&keys[k])press(k,keys[k]);
+      if(paused!==prelude.paused)clear();
+      settle();return;
+    }
     if(s==='folio'||s==='rescue'){
       e.preventDefault();if(e.repeat)return;
       if(s==='folio')decidePage(folio.key(k));
@@ -191,6 +247,7 @@
     if(s==='play'){
       const r=journey.ruins;
       if(r&&(k==='Tab'||r.chart&&k==='Escape')){r.chart=!r.chart;clear();}
+      else if(r?.chart&&/^Digit[1-4]$/.test(k)){r.warp('pass'+(14+Number(k.slice(-1))));clear();}
       else if(r?.chart&&k!=='KeyP'&&k!=='KeyM')return;
       else if(r&&k==='KeyE')r.night.hook();
       else if(r&&k==='KeyC')r.night.pet();
@@ -238,6 +295,11 @@
     if(e.pointerType!=='mouse')mobile=true;
     canvas.setPointerCapture(e.pointerId);
     const [x,y]=point(e),s=ui.state;
+    if(s==='prelude'){
+      const paused=prelude.paused,key=prelude.tap(x,y);
+      if(paused!==prelude.paused)clear();
+      if(key)press(e.pointerId,key);settle();return;
+    }
     if(s==='folio'){decidePage(folio.tap(x,y));return;}
     if(s==='rescue'){rescue.tap(x,y);return;}
     if(s==='play'){
@@ -314,6 +376,7 @@
   canvas.addEventListener('pointerdown',tap);
   canvas.addEventListener('pointermove',e=>{
     const k=held.get(e.pointerId);
+    if(ui.state==='prelude')return;
     if(journey?.ruins&&ui.state==='play'){
       const [x,y]=point(e);
       if(['left','right','up','down'].includes(k)&&mobile)press(e.pointerId,journey.ruins.direction(x,y));
@@ -343,6 +406,7 @@
   addEventListener('contextmenu',e=>e.preventDefault());
   function suspend(){
     if(!ready)return;
+    if(ui.state==='prelude'&&!prelude.paused)prelude.pause();
     if(ui.state==='play')setState('pause');
     if(ui.state==='craft')craft.up();
     clear();journey.save();
@@ -367,7 +431,8 @@
           else sound.step(j,step);
           if(j.aim?.it&&j.near===j.aim.it&&j.p.grounded&&j.hp)interact(j.aim.it);
           if(!j.hp){sound.play('death');setState('defeat');}
-        }else if(ui.state==='rescue'){rescue.step(step,input);finishBoat();}
+        }else if(ui.state==='prelude'){prelude.step(step,input);settle();}
+        else if(ui.state==='rescue'){rescue.step(step,input);finishBoat();}
         else if(ui.state==='chimes')chimes.update(step);
         else if(ui.state==='craft'){
           craft.update(step);
@@ -378,7 +443,8 @@
         remaining-=step;
       }
       if(ui.state==='play'&&now-lastSave>2000){j.save();lastSave=now;}
-      if(ui.state==='folio')folio.draw(painter,delta);
+      if(ui.state==='prelude')prelude.draw(painter,mobile);
+      else if(ui.state==='folio')folio.draw(painter,delta);
       else if(ui.state==='rescue')rescue.draw(painter,mobile);
       else if(ui.state==='book')book.draw(painter,delta,mobile);
       else if(ui.state==='chimes')chimes.draw(painter,mobile);
@@ -399,7 +465,7 @@
     try{muted=localStorage.getItem('masks.pixel.muted')==='true';}catch{}
     painter.muted=muted;if(muted)sound.setMuted(true);
     images.opening={src:art.src};
-    await Promise.all([...maps,'faces','flood','shu','sand','rainlane','docks','under','coral','crown','market','stage','pool','wheel','forge','skyloom','portrait','atlas','masks','final','portraits','chimes','book'].map(name=>{
+    await Promise.all(['birth','courtyard','torrent','market','faces','portrait',...maps,'beacon','miao','bamboo','ocean','flood','shu','sand','rainlane','docks','under','coral','crown','stage','pool','wheel','forge','skyloom','atlas','masks','final','portraits','chimes','book'].map(name=>{
       const img=images[name]=new Image();img.src='assets/'+name+'.webp';return img.decode();
     }));
     let current=1;

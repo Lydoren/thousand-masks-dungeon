@@ -328,7 +328,114 @@ window.InkFlock=(()=>{
       pin(10,b-12);tassel(10-w,b+5,11,t,Z);
     }
   }
-  const actors={crow,puppet,fish,opera,apsara:spirit,umbrella:spirit,tide};
+  const [jade,bambooLight,pale,ice,coral]=colors('286347 97d74a e6ff9a 87cdff ff9976');
+  function hill(m,t,u){
+    const bow=m.kind==='archer',reed=m.kind==='reed',guard=m.kind==='bamboo';
+    const wind=m.state==='warn',strike=m.state==='strike',load=wind?u:strike?max(0,1-u*4):0;
+    const lunge=strike?sin(PI*u):0,x=round(lunge*6-load*5),y=-2+round(2*cos(t*4)+load*4);
+    const dark=guard?jade:reed?P:bow?B:T,lit=guard?bambooLight:reed?M:bow?ice:coral;
+    // Jointed legs on land. The lantern fish carries a forked tail and a pearl.
+    if(guard||bow){
+      const s=sin(m.stride)*m.pace;
+      for(const h of [-1,1]){
+        const a=round(h*(12+9*s+load*4)),b=32-round(max(0,-h*cos(m.stride))*m.pace*6);
+        link(x+h*4,y+6,a,b-3,8);
+        box(K,a-6,b-4,17,8);box(dark,a-5,b-3,15,5);box(lit,a-5,b,13,2);
+      }
+    }else if(reed){
+      for(const i of [-1,1]){
+        link(i*5,y+12,i*10-5,32,6);box(K,i*10-10,30,14,5);line(F,i*10-7,32,i*10,32);
+      }
+    }else{
+      let a=x,b=y;
+      for(let k=1;k<=17;k++){
+        const c=x+8-k*2.95,d=y+19*sin(k*.18)+sin(t*8-k*.18)*k*.57;
+        if(k===17)for(const h of [-1,1])feather(c,d,c-21,d+h*17,10,R,lit,Y);
+        oval(K,c,d,15-(k>>1));oval(k%4?dark:U,c,d,13-(k>>1));box(C,c,d-9+(k>>1),5,2);
+        a=c;b=d;
+      }
+      pin(a,b,5);feather(-6,-7,-30,-28,12,R,lit,C);
+    }
+    for(const i of [-1,1])feather(x,y-6,-33,y+8+i*9+5*sin(t*6+i),7,dark,lit,L);
+    oval(K,x,y,guard?22:16,20);oval(dark,x,y,guard?20:14,18);
+    for(let k=-2;k<=2;k++){
+      const a=x+5*k,b=a+k*5-4;
+      poly(K,a-3,y+5,a+4,y+5,b+6,y+20,b-5,y+19);
+      poly(dark,a-2,y+6,a+3,y+6,b+4,y+18,b-4,y+17);
+      line(k%2?lit:Y,b-3,y+16,b+4,y+17,2);
+    }
+    if(guard)for(let i=-3;i<=3;i++){
+      const a=x+i*6;box(K,a-4,y-13,8,20);box(jade,a-3,y-12,6,18);
+      line(i%2?pale:bambooLight,a-2,y-11,a-2,y+4,2);box(A,a-2,y-4,4,2);
+    }
+    pin(x,y+4,6,Y);
+    oval(K,x+2,y-22,15,15);oval(dark,x+2,y-22,13,13);oval(K,x+6,y-20,10,9);
+    line(lit,x-2,y-16,x+13,y-15,5);
+    for(const h of [2,11])line(wind?H:F,x+h,y-23,x+h+2,y-22,2);
+    if(guard){
+      for(const h of [0,2]){
+        poly(h?jade:K,x-29+h,y-25,x,y-47+h,x+30-h,y-25,x,y-20-h);
+      }
+      for(let i=-3;i<=3;i++)line(i%2?bambooLight:pale,x,y-43,x+7*i,y-25,2);
+      line(Y,x-26,y-26,x+26,y-26,2);pin(x,y-43,4);
+    }else if(reed){
+      for(let k=-3;k<=3;k++){
+        const a=x+k*5,b=y-46+2*abs(k);
+        line(F,a,b,a,y-30,3);pin(a,b,4,k%2?ice:F);
+      }
+      for(const h of [-1,1]){
+        const a=x+h*16;
+        feather(x+h*7,y-31,x+h*30,y-54,8,B,ice,F);tassel(a,y-25,22,t+h,F);pin(a,y-27,6,F);
+      }
+      line(F,x-14,y-30,x+15,y-30,3);
+    }else if(bow){
+      oval(K,x,y-32,18,8);oval(ice,x,y-32,16,6);box(F,x-15,y-33,30,4);
+      feather(x-7,y-32,x-26,y-52,7,R,H,Y);pin(x-9,y-32,5);
+      for(let i=0;i<3;i++){
+        const a=-23-5*i;line(K,a,-32,x-10,y+3,4);line(Y,a,-32,x-10,y+3);
+        feather(a+4,-26,a-4,-42,4,B,ice,F);
+      }
+    }else{
+      for(let h=0;h<4;h++)feather(x-9,y-17-h*5,x-34+h*6,y-18-h*11,9,R,lit,L);
+      pin(x+4,y-34,7,C);tassel(x-11,y-12,17,t,Y);
+    }
+    if(bow){
+      const a=x+33,b=y-10,c=x+13-load*25+18*lunge;
+      link(x+7,y-5,a,b,8);link(x-7,y-2,c,b,6);
+      for(const h of [-1,1]){
+        for(const edge of [true,false])for(let k=0;k<16;k++){
+          const px=a-k*k*.078,py=b+h*k*2;
+          if(edge)box(K,px-3,py-3,7);else box(Y,px-2,py-2,4);
+        }
+        line(F,a-18,b+h*30,c,b);
+      }
+      if(!strike){line(L,c,b,a+10,b,2);feather(a+5,b,a+19,b,5,R,H,L);}
+      pin(a,b,5,ice);pin(c,b,4,ice);
+    }else if(reed){
+      link(x-7,y-5,x+22,y+4,8);link(x+9,y-7,x+19,y-9,8);
+      line(Y,x+9,y-17,x+25,y-10,3);
+      for(let k=0;k<5;k++){
+        const a=x+17+4*k,b=y-21-k*6-5*load;
+        line(K,a,b,a,y+9,5);line(k%2?Y:G,a,b+2,a,y+8,3);box(F,a-1,b+4,3,2);
+      }
+      line(K,x+15,y-9,x+36,y-9,7);line(R,x+16,y-9,x+35,y-9,5);pin(x+22,y-8,4,F);
+      if(wind)for(let k=0;k<4;k++)pin(x+26+k*6,y-6+15*sin(t*6+k),3,F);
+    }else{
+      const a=x+10-15*load+lunge*14,b=y-3,angle=-.72+.67*lunge+load*.55;
+      const pole=(d,h)=>[a+d*cos(angle)-h*sin(angle),b+d*sin(angle)+h*cos(angle)];
+      link(x-8,y-6,...pole(-12,0),9);link(x+9,y-8,...pole(14,0),9);
+      line(K,...pole(-42,0),...pole(41,0),7);line(guard?bambooLight:C,...pole(-41,0),...pole(40,0),4);
+      for(let i=-3;i<=3;i++)line(G,...pole(i*12,-2),...pole(i*12,2),2);
+      if(!guard)for(const h of [-1,1])feather(...pole(24,0),...pole(41,h*16),6,R,lit,F);
+      feather(...pole(30,0),...pole(55,0),8,T,wind?H:lit,F);pin(...pole(30,0),5);
+      if(guard)for(let i=-2;i<=2;i++){
+        const a=x+13+i*4,b=y+abs(i)*3;
+        box(K,a-3,b-20,7,41);box(jade,a-2,b-19,5,39);box(bambooLight,a-1,b-17,2,32);
+        for(const h of [-1,1])box(Y,a-2,b+h*10,4,2);
+      }
+    }
+  }
+  const actors={crow,puppet,fish,opera,apsara:spirit,umbrella:spirit,tide,archer:hill,reed:hill,bamboo:hill,shark:hill};
   function paint(g,m,t){
     if(!sheet){
       sheet=document.createElement('canvas');sheet.width=sheet.height=size;
@@ -338,24 +445,32 @@ window.InkFlock=(()=>{
     bits.fill(0);
     const u=clip(m.age/m.duration,0,1);
     actors[m.kind](m,t,u);
-    if(m.flash>.054)for(let i=0;i<bits.length;i++)if(bits[i]&&bits[i]!==K)bits[i]=i%2?L:F;
+    // Half-mix lacquer with warm light. Preserve the outline and mask pattern.
+    if(m.flash>.082)for(let i=0;i<bits.length;i++){
+      const c=bits[i];if(!c||c===K)continue;
+      bits[i]=0xff58747f+((c&0xfefefe)>>>1);
+    }
     ctx.putImageData(img,0,0);
     g.drawImage(sheet,-mid,-mid);
   }
 
-  const height={crow:68,puppet:32,fish:39,opera:32,apsara:65,umbrella:45,tide:36};
-  const palette={crow:'#60eed9',puppet:'#ff8751',fish:'#ffdb68',opera:'#ff8055',apsara:'#ffd765',umbrella:'#ff91c2',tide:'#50eeff'};
+  const height={crow:68,puppet:32,fish:39,opera:32,apsara:65,umbrella:45,tide:36,archer:35,reed:42,bamboo:35,shark:45};
+  const palette={crow:'#60eed9',puppet:'#ff8751',fish:'#ffdb68',opera:'#ff8055',apsara:'#ffd765',umbrella:'#ff91c2',tide:'#50eeff',archer:'#88d9ff',reed:'#ff9de7',bamboo:'#ccff76',shark:'#ff9666'};
   const schools={
     opera:{hp:104,chief:258,range:148,name:'变脸刀客',title:'双相刀王'},
     apsara:{hp:94,chief:236,range:198,name:'飞天影',title:'飞天乐伎'},
     umbrella:{hp:98,chief:244,range:222,name:'纸伞灵',title:'回风伞姬'},
+    archer:{hp:91,chief:221,range:273,name:'雪关弓手',title:'鸣镝将'},
+    reed:{hp:102,chief:235,range:229,name:'银铃影',title:'回声笙王'},
+    bamboo:{hp:129,chief:287,range:164,name:'竹甲卫',title:'千篾将'},
+    shark:{hp:116,chief:254,range:186,name:'鲛灯使',title:'踏浪鲛将'},
     tide:{hp:142,chief:316,range:162,name:'锚卫',title:'镇潮铁将'}
   };
   const difficulty=r=>r.j.role?.difficulty??0;
   function setRank(m,d){
     if(m.rank===d)return;
     m.rank=d;
-    if(d!==2)m.defiant=false;
+    if(d!==2){m.defiant=false;m.still=0;}
     const factor=m.id==='quill'?1:m.elite?[1,1.18,1.43][d]:[1,1.1,1.28][d];
     const cap=round(m.baseHP*factor);
     m.hp=m.dead?0:max(1,round(m.hp*cap/m.max));m.max=cap;
@@ -366,10 +481,10 @@ window.InkFlock=(()=>{
   };
   const blocked=(r,m,p)=>(r.tiles||[]).some(b=>(b.kind==='wall'||b.kind==='gate')&&b.h>0&&!b.gone&&
     b.y<m.ground-21&&b.y+b.h>m.ground-68&&b.x<max(p.x,m.x)&&b.x+b.w>min(p.x,m.x));
-  const groundHeight=(m,t)=>m.ground-height[m.kind]+(m.kind==='crow'||m.kind==='apsara'?7*sin(t*4):m.kind==='fish'||m.kind==='umbrella'?5*sin(t*5):0);
+  const groundHeight=(m,t)=>m.ground-height[m.kind]+(m.kind==='crow'||m.kind==='apsara'?7*sin(t*4):m.kind==='fish'||m.kind==='umbrella'||m.kind==='shark'||m.kind==='reed'?5*sin(t*5):0);
   // Brass is solid until the guard is broken. The open interval also covers the landing.
   const airborne=m=>m.state==='air'||m.state==='drop';
-  const guarded=m=>!!m.elite&&!m.dead&&!m.defiant&&!m.armor&&!airborne(m)&&m.state!=='down';
+  const guarded=m=>(m.elite||m.kind==='bamboo'&&m.rank>0)&&!m.dead&&!m.defiant&&!m.armor&&!airborne(m)&&m.state!=='down'&&!m.exposed;
   function moveReach(p,move,x,y,add,launched=false){
     const dx=abs(x-p.x),dy=y-(p.y-40),front=(x-p.x)*p.face;
     if(move==='skill')return hypot(dx,dy)<200+add;
@@ -385,9 +500,9 @@ window.InkFlock=(()=>{
       this.list=spawns.map((o,i)=>{
         const school=schools[o.kind];
         const hp=o.hp??(o.elite?(school?.chief??156):(school?.hp??(o.kind==='crow'?55:o.kind==='puppet'?96:72)));
-        const m={...o,school,baseHP:hp,turn:0,pressure:0,lock:0,exposed:0,out:0,ground:o.y,y:o.y-height[o.kind],home:o.x,hp,max:hp,face:-1,dead:false,
+        const m={...o,patrolLeft:o.left,patrolRight:o.right,school,baseHP:hp,turn:0,pressure:0,lock:0,exposed:0,out:0,ground:o.y,y:o.y-height[o.kind],home:o.x,hp,max:hp,face:Math.sign(r.j.p.x-o.x)||-1,dead:false,
           state:'idle',duration:1,age:0,cool:.42,phase:i*2.35,stride:0,pace:0,flash:0,second:false,
-          armor:0,shielded:!!o.elite,ring:0,vy:0,vx:0,juggles:0};
+          pivot:r.j.p.x,still:0,retreat:0,markCD:0,launchCD:0,evades:0,flank:0,seal:false,armor:0,shielded:!!o.elite,ring:0,vy:0,vx:0,juggles:0};
         setRank(m,difficulty(r));return m;
       });
     }
@@ -419,43 +534,69 @@ window.InkFlock=(()=>{
       r.j.burst(m.x+27*m.face,m.y-5,'#ffe28a',6);
       sound.play('switch');
       // A repeated jab draws an early, telegraphed response instead of permanent hit stun.
-      if(m.state==='idle')m.cool=0;
-      if(m.state==='warn')m.age=max(m.age,min(m.duration-.08,m.age+.1));
+      if(m.state==='idle')m.cool=min(.1,m.cool);
     }
-    damage(m,n,face,move='return'){
+    damage(m,n,face,move='return',source){
       if(m.dead)return;
       setRank(m,difficulty(this.r));
-      if(!m.lock)m.pressure=0;
-      m.lock=.68;
-      const {r}=this,j=r.j,air=airborne(m),smash=move==='slam';
+      const {r}=this,j=r.j,p=j.p,air=airborne(m),smash=move==='slam';
       const heavy=smash||move==='rush'||move==='rise'||n>=27;
-      if(guarded(m)){
+      const light=move==='light'||move==='assist';
+      const behind=m.face===face&&(p.x-m.x)*m.face< -12&&!air&&move!=='assist';
+      const riposte=move==='return'||(r.night?.counter||0)>0;
+      const committed=m.state==='strike'||m.state==='warn';
+      const punish=riposte||behind&&(!committed||abs(p.x-m.targetX)>28||m.rank<2)&&(committed||guarded(m));
+      const veteran=m.school&&m.rank>0;
+      if(punish){
+        if(!m.exposed)r.night?.flash?.(m.x,m.y-62,riposte?'还击 · 破势':'背袭 · 破势','#92ffea');
+        m.defiant=m.seal=false;m.exposed=max(m.exposed,.68);m.armor=max(m.armor,1.18);
+        m.shielded=false;m.pressure=m.still=0;m.pivot=p.x;
+      }
+      // Only a real cut, not a remote skill tagged as a rush, can pierce a raised guard.
+      const buckler=veteran&&guarded(m)&&!behind&&!riposte;
+      const deflect=buckler&&(source&&source!=='rise'&&source!=='floor'||m.rank===2&&move==='skill'&&m.still>.65);
+      if(deflect&&!m.ring)this.block(m);
+      if(!deflect&&guarded(m)){
         this.spray(m,'shield');m.armor=1.84;m.shielded=false;
         r.ripple(m.x+m.face*18,m.y,'#ffdf74',61);
         r.night?.flash?.(m.x,m.y-50,'破防','#ffeb98');
         sound.play('heavy');
       }
-      const light=move==='light'||move==='assist';
-      if(move==='return'||(r.night?.counter||0)>0)m.defiant=false;
-      const resist=m.defiant||light&&m.rank>0&&m.school&&!air&&(m.state==='strike'||m.state==='warn'&&(m.age>m.duration*.42||m.elite));
-      if(m.exposed)n=round(n*1.22);
-      else if(resist)n=max(1,round(n*.58));
+      const avoid=veteran&&m.state==='evade'&&!riposte&&!behind;
+      const braced=veteran&&!air&&committed&&!m.exposed&&
+        (m.state==='strike'||m.age>m.duration*.48||m.elite&&(light||source||move==='skill'));
+      // One clean launcher starts an aerial string. Repeating the launcher while
+      // the victim is still bouncing cannot reset its airtime indefinitely.
+      const stagger=m.elite&&m.rank===2&&move==='rise'&&m.launchCD>0;
+      const stand=m.elite&&m.rank===2&&committed&&m.still>.82&&m.state==='strike'&&abs(m.x-p.x)<95;
+      const resist=!punish&&(stand||stagger||m.defiant||avoid||deflect||braced&&(light||source||move==='skill'||m.rank===2&&move!=='rise'));
+      if(m.exposed)n=round(n*(punish?1.45:1.22));
+      else if(resist)n=max(1,n-64,round(n*(stagger||m.defiant||avoid?.16:deflect?.24:.54)));
+      if(!m.lock)m.pressure=0;
+      m.lock=1.06;
+      if(!air&&!resist&&!punish)m.pressure+=heavy?1.5:1;
       m.hp=max(0,m.hp-n);m.flash=.107;
-      if(!resist){m.face=-face;m.second=false;}
-      j.shake=max(j.shake,m.hp?smash?5.8:heavy?4:2:5);
-      r.freeze=max(r.freeze,!m.hp||smash?.051:heavy?.033:.021);
-      j.effect('number',m.x,m.y-26,.49,{damage:n});
-      j.burst(m.x-13*face,m.y,palette[m.kind],heavy?11:6);
+      if(!resist){m.face=-face;m.second=false;m.seal=false;}
+      if(r.impact)r.impact.hit(m.x-13*face,m.y,n,face,move,!m.hp);
+      else{
+        j.shake=max(j.shake,m.hp?smash?5.8:heavy?4:2:5);
+        r.freeze=max(r.freeze,!m.hp||smash?.051:heavy?.033:.021);
+        j.burst(m.x-13*face,m.y,palette[m.kind],heavy?11:6);
+      }
+      j.effect('number',m.x+face*(m.elite?41:34),m.y-(m.school?51:38),.49,{damage:n});
       sound.play(m.hp&&!heavy?'hit':'heavy');
       if(!m.hp){
         m.dead=true;begin(m,'gone',.48);
         if(smash)this.spray(m,'floor');
         r.ripple(m.x,m.y,palette[m.kind],58);r.inkWin(m.id,m.x,m.y);
-      }else if(resist)return;
-      else if(m.school&&light&&m.rank&&!air&&!m.exposed&&m.state!=='down'&&(m.pressure+=1)>=(m.rank===2?3:4)){
-        this.prepare(m,j.p);
+      }else if(resist){
+        // A dull impact still deals chip damage, but cannot charge another art.
+        return m.defiant||avoid||stand||stagger||deflect?'guarded':'hit';
+      }
+      else if(veteran&&!air&&!m.exposed&&!m.retreat&&!punish&&m.pressure>=(m.rank===2?3.5:5)){
+        this.reposition(m,p,true);
       }else if(move==='rise'){
-        begin(m,'air',.98);m.vy=-457;m.vx=face*42;m.juggles=0;
+        m.launchCD=1.24;begin(m,'air',.98);m.vy=-457;m.vx=face*42;m.juggles=0;
         this.spray(m,'floor');
       }else if(smash){
         begin(m,'drop',.23);m.vy=1020;m.vx=face*148;
@@ -463,14 +604,14 @@ window.InkFlock=(()=>{
         // Pet assists and a perfect-dodge bonus preserve the original launch or slam.
         if(move!=='assist'&&move!=='return'){
           begin(m,'air',.8);
-          if(move==='air'&&m.juggles<3){
+          if(move==='air'&&m.juggles<(m.elite&&m.rank===2?2:3)){
             m.juggles++;m.vy=-60;m.vx=face*26;
           }else{
             m.vy=max(m.vy,75);m.vx=face*110;
           }
         }
       }else{
-        const knock=move==='rush'?35:heavy?24:move==='assist'?0:3;
+        const knock=(move==='rush'?35:heavy?24:move==='assist'?0:5)*(m.elite?.8:1);
         begin(m,'hurt',heavy?.29:.19);m.cool=.46;
         m.dest=clip(m.x+face*knock,m.left,m.right);m.heavy=heavy;
       }
@@ -482,6 +623,7 @@ window.InkFlock=(()=>{
       const role=p===this.r.j.p?this.r.j.role:null,extra=role?.reach?.(p,skill)||0;
       let ok=false;
       for(const b of this.shots)if(!b.back&&!b.expired&&moveReach(p,move,b.x,b.y,extra)&&!blocked(this.r,b.owner,p)){
+        if(b.chord)continue;
         if(b.surf){
           if(move==='slam'||skill){b.expired=true;ok=true;this.r.ripple(b.x,b.y,'#89ffef',38);}
           continue;
@@ -492,13 +634,14 @@ window.InkFlock=(()=>{
       let closest=Infinity,guard=null;
       for(const m of this.list)if(!m.dead&&moveReach(p,move,m.x,m.y,extra,airborne(m))&&!blocked(this.r,m,p)){
         const face=Math.sign(m.x-p.x)||p.face;
-        if(guarded(m)&&(assist||move==='light'&&face!==m.face)){
+        if(guarded(m)&&!this.r.night?.counter&&(assist||move==='light'&&face!==m.face)){
           if(!assist)this.block(m);
           guard=m;continue;
         }
         const damage=move==='rise'?22:move==='slam'?(airborne(m)?47:33):move==='rush'?31:
           move==='air'?18:move==='skill'?44:[15,19,27][p.seq]||15;
-        this.damage(m,max(1,round(damage*(role?.power?.(p,skill)??1))),face,move);
+        const result=this.damage(m,max(1,round(damage*(role?.power?.(p,skill)??1))),face,move);
+        if(result==='guarded'){guard=m;continue;}
         const dx=abs(m.x-p.x);
         if(dx<closest){this.lastTarget=m;closest=dx;}
         ok=true;
@@ -506,13 +649,55 @@ window.InkFlock=(()=>{
       if(!ok&&guard){this.guarded=true;this.lastTarget=guard;return true;}
       return ok;
     }
+    // Take turns at the front. The second fighter can move to a flank while the
+    // first winds up, but never cues a second strike in the same reaction window.
+    partner(m){
+      return this.list.find(o=>o!==m&&o.school&&!o.dead&&abs(o.ground-m.ground)<31&&abs(o.x-m.x)<385&&
+        (o.state==='warn'||o.state==='strike'&&o.age<.25||o.state==='evade'&&o.force));
+    }
+    reposition(m,p,force=false){
+      const dir=Math.sign(p.x-m.x)||m.face;
+      const far=['archer','umbrella','reed','apsara'].includes(m.kind);
+      const reach=far?191:m.kind==='tide'?106:96;
+      const back=clip(p.x-dir*reach,m.left,m.right),cross=clip(p.x+dir*reach,m.left,m.right);
+      const flank=(cross-p.x)*dir>48&&abs(cross-m.x)<245;
+      const swap=flank&&(!far||abs(back-m.x)<49||m.evades%2===1);
+      const goal=swap?cross:back;
+      m.pressure=m.lock=0;m.retreat=m.rank===2?1.7:2.35;
+      m.force=force;m.face=dir;m.evades++;
+      if(abs(goal-m.x)<27){
+        if(!this.partner(m))this.prepare(m,p);
+        return;
+      }
+      m.dest=goal;m.flip=swap;m.armor=0;
+      begin(m,'evade',swap?.45:.31);
+      if(swap)sound.play('dash');
+    }
+    recover(m){
+      const elite=m.elite,rank=m.rank;
+      const clean=m.seal&&m.connected||m.still>1.3;
+      m.seal=m.defiant=false;m.exposed=(elite?.91:.56)*(rank===2?.86:1);
+      if(clean&&rank===2){
+        m.exposed=.22;m.retreat=0;
+      }
+      m.armor=max(m.armor,m.exposed+.12);m.shielded=false;
+      m.cool=rank===2?.75:rank?1.07:1.4;
+      begin(m,'idle');
+    }
     prepare(m,p,follow=false){
       const rank=m.rank,u=m.turn,dx=p.x-m.x,dir=Math.sign(dx)||m.face;
-      m.face=dir;m.follow=follow;m.pressure=0;
+      m.face=dir;m.follow=follow;m.pressure=0;m.targetX=p.x;m.connected=false;
       const urgent=m.elite&&m.hp<m.max*.48;
       let time=.77;
       m.dest=clip(p.x,m.left,m.right);
-      if(m.kind==='opera'){
+      // A planted opponent invites a gong strike at the last position. The
+      // seal never tracks and can be interrupted from the back or parried.
+      m.seal=!follow&&m.rank>0&&m.elite&&!m.markCD&&m.still>=(rank===2?1.15:2.5);
+      if(m.seal){
+        m.dest=p.x;m.markCD=rank===2?2.96:3.5;m.still=0;m.defiant=true;
+        m.retireTo=clip(m.x-m.face*(rank===2?91:52),m.left,m.right);
+        time=rank===2?1.07:1.21;
+      }else if(m.kind==='opera'){
         m.blue=follow||u%2===1;
         m.dest=clip(p.x+dir*(m.blue?28:-9),m.left,m.right);
         time=follow?.55:m.blue?.69:.79;
@@ -521,11 +706,21 @@ window.InkFlock=(()=>{
         time=follow?.65:.87;
       }else if(m.kind==='umbrella'){
         m.dest=p.x+dir*48;time=follow?.52:.77;
+      }else if(m.kind==='archer'||m.kind==='reed'){
+        m.dest=m.x+dir*(m.kind==='archer'?322:251);
+        time=follow?.63:m.kind==='archer'?.82:.96;
+      }else if(m.kind==='bamboo'){
+        m.dest=clip(m.x+dir*min(follow?100:122,max(0,abs(dx)-48)),m.left,m.right);
+        time=follow?.57:.92;
+      }else if(m.kind==='shark'){
+        m.dest=clip(p.x+dir*(follow?0:35),m.left,m.right);
+        time=follow?.66:.82;
       }else if(m.kind==='tide'){
         m.dest=clip(m.x+dir*min(62,max(0,abs(dx)-49)),m.left,m.right);
         time=follow?.68:.93;
       }
       if(!follow)m.turn++;
+      if(rank===2&&m.elite&&m.still>1.45)m.defiant=true;
       // Attack destination is locked before the cue. Changing rank affects only the next cue.
       begin(m,'warn',max(.38,time*[1.18,1,.86][rank]-(urgent?.06:0)));
       m.lock=0;
@@ -534,15 +729,43 @@ window.InkFlock=(()=>{
     schoolStep(m,p,near,u,dt,base){
       const r=this.r,d=abs(p.x-m.x),rank=m.rank,kind=m.kind,elite=m.elite;
       const fast=rank===2,low=elite&&m.hp<m.max*.48,combo=fast||low||elite&&rank===1;
-      if(m.state==='warn'){
-        if(kind==='apsara')m.y=base-u*49;
-        if(kind==='umbrella')m.y=base-u*10;
+      if(m.state==='evade'){
+        const e=.5-.5*cos(u*PI);
+        m.x=m.start+(m.dest-m.start)*e;
+        m.y=m.from+(base-m.from)*e-sin(PI*u)*(m.flip?71:21);
         if(u===1){
-          begin(m,'strike',({opera:.34,apsara:.54,umbrella:.52,tide:.59})[kind]*(fast?.88:1));
+          m.face=Math.sign(p.x-m.x)||m.face;
+          if(near&&!this.partner(m)&&p.y>m.ground-96)this.prepare(m,p);
+          else{begin(m,'idle');m.cool=.15;}
+        }
+      }else if(m.state==='warn'){
+        if(m.seal){
+          const slide=min(1,u*2.4);
+          m.x=m.start+(m.retireTo-m.start)*sin(slide*PI*.5);
+          m.y=base-6*sin(PI*u)-22*sin(PI*slide);
+          if(u===1)begin(m,'strike',.39);
+          return;
+        }
+        if(kind==='apsara')m.y=base-u*49;
+        if(kind==='umbrella'||kind==='reed')m.y=base-u*10;
+        if(kind==='shark')m.y=base+u*23;
+        if(u===1){
+          begin(m,'strike',({opera:.34,apsara:.54,umbrella:.52,tide:.59,archer:.42,reed:.65,bamboo:.47,shark:.57})[kind]*(fast?.88:1));
           if(near)sound.play(kind==='tide'?'heavy':'dash');
         }
       }else if(m.state==='strike'){
         const q=sin(min(1,u*1.6)*PI*.5);
+        if(m.seal){
+          if(!m.hit){
+            m.hit=true;r.ripple(m.dest,m.ground-8,'#ff7046',76);
+            r.j.burst(m.dest,m.ground-4,'#ffc470',17);sound.play('heavy');
+            if(abs(m.dest-p.x)<74&&abs(p.y-m.ground)<75&&!blocked(r,m,p)){
+              m.connected=r.hurt(21,m.dest,m.ground-17);
+            }
+          }
+          if(u===1)this.recover(m);
+          return;
+        }
         if(kind==='opera'){
           m.x=m.start+(m.dest-m.start)*q;
           const dx=(p.x-m.x)*m.face,reach=m.blue?65:76;
@@ -556,6 +779,34 @@ window.InkFlock=(()=>{
           if(!m.hit&&u>=.54){
             m.hit=true;r.ripple(m.x,m.ground-10,'#ffc85c',56);
             if(abs(p.x-m.x)<=52&&abs(p.y-m.ground)<55&&!blocked(r,m,p))r.hurt(17,m.x,m.ground-20);
+          }
+        }else if(kind==='archer'||kind==='reed'){
+          const arrow=kind==='archer';
+          if(!m.hit&&u>.13&&near){
+            m.hit=true;
+            const vx=m.face*(arrow?(fast?434:362):(fast?320:264));
+            this.shots.push({x:m.x+24*m.face,y:m.ground-(arrow?43:26),age:0,owner:m,
+              back:false,arrow,chord:!arrow,vx,vy:0});
+            sound.play(arrow?'dash':'bell');
+          }
+          if(arrow){
+            m.x=clip(m.start-m.face*47*q,m.left,m.right);
+            m.y=base-20*sin(PI*u);
+          }else m.y=base-12*sin(PI*u);
+        }else if(kind==='bamboo'){
+          m.x=m.start+(m.dest-m.start)*q;
+          const forward=(p.x-m.x)*m.face;
+          if(!m.hit&&u>.23&&u<.69&&forward>=-6&&forward<86&&abs(p.y-m.ground)<56&&!blocked(r,m,p)){
+            m.hit=true;r.hurt(m.follow?14:19,m.x+31*m.face,m.y);
+          }
+        }else if(kind==='shark'){
+          const arc=min(1,u*1.36);
+          m.x=m.start+(m.dest-m.start)*q;
+          m.y=m.from+(base-m.from)*arc-sin(PI*arc)*90;
+          if(!m.hit&&arc===1){
+            m.hit=true;this.spray(m,'floor');r.ripple(m.x,m.ground-4,'#65ffff',59);
+            if(abs(p.x-m.dest)<55&&abs(p.y-m.ground)<69&&!blocked(r,m,p))r.hurt(18,m.x,m.y);
+            sound.play('splash');
           }
         }else if(kind==='umbrella'){
           m.y=base-sin(u*PI)*31;
@@ -578,22 +829,25 @@ window.InkFlock=(()=>{
         }
         if(u===1){
           m.defiant=false;
-          if(!m.follow&&near&&(kind==='opera'&&(!m.blue||combo)||combo&&(kind!=='umbrella'||fast)))this.prepare(m,p,true);
-          else{
-            m.armor=max(m.armor,elite?.94:.58);m.shielded=false;
-            m.cool=fast?.68:rank?1:1.4;m.exposed=elite?.88:.52;
-            begin(m,'idle');
-          }
+          if(!m.follow&&near&&d<max(207,m.school.range)&& (kind==='opera'&&(!m.blue||combo)||combo&&(kind!=='umbrella'||fast))&&!this.partner(m))this.prepare(m,p,true);
+          else this.recover(m);
         }
       }else{
         const side=Math.sign(p.x-m.x)||m.face;
         const range=m.school.range;
-        const sweet=kind==='umbrella'?135:kind==='apsara'?113:56;
+        const mate=near&&this.partner(m);
+        const back=kind==='umbrella'||kind==='archer'||kind==='reed';
+        const sweet=mate?163:back?171:kind==='apsara'?113:56;
         const goal=near?clip(p.x-side*sweet,m.left,m.right):clip(m.home+sin(r.tick*1.1+m.phase)*35,m.left,m.right);
         if(!m.exposed)m.face=near?side:abs(goal-m.x)>1?Math.sign(goal-m.x):m.face;
         m.y=stepTo(m.y,base,dt*180);
-        if(!m.exposed&&(!near||abs(d-sweet)>9))m.x=stepTo(m.x,goal,dt*(near?(fast?156:112):29));
-        if(near&&d<range&&!m.cool&&p.y>m.ground-93&&!m.exposed)this.prepare(m,p);
+        if(m.exposed)return;
+        const same=mate&&(mate.x-p.x)*(m.x-p.x)>0;
+        if(near&&rank&&!m.retreat&&d<118&&(same||back&&d<70||!mate&&m.turn&&m.turn%2===1)){
+          this.reposition(m,p);return;
+        }
+        if(!near||abs(d-sweet)>9)m.x=stepTo(m.x,goal,dt*(near?(fast?166:rank?135:107):29));
+        if(near&&!mate&&d<range&&!m.cool&&p.y>m.ground-93)this.prepare(m,p);
       }
     }
     juggle(m,dt){
@@ -628,23 +882,42 @@ window.InkFlock=(()=>{
         setRank(m,difficulty(r));
         m.age+=dt;m.flash=max(0,m.flash-dt);m.cool=max(0,m.cool-dt);
         if(m.dead)continue;
+        // The temporary boards in a challenge are walkable for both sides.
+        // Restore the street patrol when somebody leaves the ring.
+        const duel=r.j.role?.duel;
+        if(duel?.alive?.includes(m.id)){
+          m.left=duel.x-406;m.right=duel.x+406;m.arena=true;
+        }else if(m.arena){
+          m.arena=false;m.left=m.patrolLeft;m.right=m.patrolRight;
+          m.x=clip(m.x,m.left,m.right);m.defiant=m.seal=false;
+          begin(m,'idle');
+        }
         m.armor=max(0,m.armor-dt);m.ring=max(0,m.ring-dt);
         m.lock=max(0,m.lock-dt);m.exposed=max(0,m.exposed-dt);
         m.shielded=guarded(m);
+        m.launchCD=max(0,m.launchCD-dt);m.retreat=max(0,m.retreat-dt);m.markCD=max(0,m.markCD-dt);
+        if(m.school&&m.rank&&m.elite){
+          if(abs(p.x-m.pivot)>70||abs(p.y-m.ground)>97||abs(p.x-m.x)>355||r.night?.counter>0){
+            m.still=0;m.pivot=p.x;
+          }else m.still+=dt;
+        }
         if(airborne(m)){this.juggle(m,dt);continue;}
         const t=r.tick+m.phase,u=min(1,m.age/m.duration),base=groundHeight(m,t);
         const distance=abs(p.x-m.x),dy=p.y-m.ground;
-        if(distance>740&&m.state==='idle')continue;
-        const near=distance<(m.school?260:220)&&dy<55&&dy>-117&&p.x>=m.left-84&&p.x<=m.right+84&&!blocked(r,m,p);
+        if(!m.arena&&distance>740&&m.state==='idle')continue;
+        const near=(m.arena||distance<(m.school?(m.rank?345:260):220))&&dy<55&&dy>-117&&p.x>=m.left-84&&p.x<=m.right+84&&!blocked(r,m,p);
         if(m.school&&m.state==='warn'&&!near&&abs(dy)>210){m.defiant=false;begin(m,'idle');m.cool=.36;}
         const old=m.x;
         // The master counter begins after a launch has landed. It can still take damage,
         // but only timed defense or a returned projectile interrupts the first exchange.
-        if(m.rank===2&&m.school&&m.elite&&!m.rallied&&m.hp*2<=m.max&&near){
-          m.rallied=m.defiant=true;m.shielded=false;m.exposed=0;m.armor=0;m.y=base;
+        const rally=!m.rallied&&m.hp*2<=m.max;
+        const rooted=m.still>1.32&&!m.markCD&&m.turn>0&&distance<322;
+        if(m.rank===2&&m.school&&m.elite&&(rally&&distance<245||rooted)&&near&&!m.exposed&&!this.partner(m)&&m.state!=='warn'&&m.state!=='strike'&&m.state!=='evade'){
+          if(rally)m.rallied=true;
+          m.defiant=true;m.shielded=false;m.exposed=0;m.armor=0;m.y=base;
           this.prepare(m,p);m.duration=max(.78,m.duration);
           r.ripple(m.x,m.y,'#ffae45',67);
-          r.night?.flash?.(m.x,m.y-48,'金身 · 架招反击','#fff297');
+          r.night?.flash?.(m.x,m.y-48,m.seal?'锣印 · 离圈':'金身 · 架招反击','#fff297');
         }
         if(m.state==='down'){
           m.y=base+sin(PI*u)*8;
@@ -715,8 +988,14 @@ window.InkFlock=(()=>{
           const d=hypot(m.x-b.x,m.y-b.y)||1;
           b.vx=(m.x-b.x)/d*380;b.vy=(m.y-b.y)/d*380;
           if(d<=27){
-            this.damage(m,b.parasol?62:44,-m.face);
+            this.damage(m,b.parasol?62:b.arrow?53:44,Math.sign(m.x-b.x)||-m.face);
             b.expired=true;
+          }
+        }else if(b.arrow||b.chord){
+          const arrow=b.arrow;
+          if(b.age*abs(b.vx)>(arrow?298:227)){b.expired=true;continue;}
+          if(abs(p.x-b.x)<(arrow?20:27)&&abs(p.y-m.ground)<(arrow?68:49)&&!blocked(r,m,p)){
+            r.hurt(arrow?13:16,b.x,b.y);b.expired=true;
           }
         }else if(b.surf){
           if(b.age*abs(b.vx)>b.range||b.x<m.left-70||b.x>m.right+70)b.expired=true;
@@ -759,14 +1038,24 @@ window.InkFlock=(()=>{
           let a=m.x,b=m.dest;
           if(m.kind==='fish'){a=b-20;b+=20;}
           if(m.kind==='apsara'){a=b-52;b+=52;}
+          if(m.kind==='shark'){a=b-55;b+=55;}
+          if(m.kind==='bamboo')b+=m.face*86;
           if(m.kind==='opera'){a-=m.face*(m.blue?45:12);b+=m.face*(m.blue?65:76);}
           if(m.kind==='tide'){
             const radius=m.elite?216:162;
             a=max(m.left-70,b-radius);b=min(m.right+70,b+radius);
           }
           if(m.kind==='puppet')b+=m.face*64;
+          if(m.seal){a=m.dest-74;b=m.dest+74;}
           const left=min(a,b),length=max(abs(a-b),12);
           rect(left,m.ground-6,length,6,'#e2334f88');
+          if(m.seal){
+            for(let k=0;k<36;k++){
+              const angle=k*PI/18+t*2;
+              rect(m.dest+cos(angle)*74-2,m.ground-7+sin(angle)*10,4,3,k%3?'#ff9946':'#ffffd2');
+              rect(m.dest+cos(angle)*(1-u)*61,m.ground-10-(1-u)*54+sin(angle)*8,3,3,'#ffea84');
+            }
+          }
           if(m.school){
             for(const h of [left,left+length]){
               rect(h-2,m.ground-22,5,20,'#2d0d24');
@@ -785,8 +1074,8 @@ window.InkFlock=(()=>{
         if(m.hp&&(m.hp<m.max||m.elite||m.school&&m.state==='warn')){
           const w=m.elite?26:18,h=m.y-(m.school?(m.kind==='opera'?83:m.kind==='tide'&&m.state==='warn'?81:66):m.elite?62:41);
           if(m.school&&(m.elite||m.state==='warn'||m.exposed)){
-            const warning=({opera:m.blue?'蓝 · 回斩':'赤 · 前斩',apsara:'坠击 · 离圈',umbrella:'回伞 · 击回',tide:'震地 · 跳起'})[m.kind];
-            const label=m.defiant?'金身 · 架招':m.state==='warn'?warning:m.exposed?'破绽 · 追击':m.elite?m.school.title:m.school.name;
+            const warning=({opera:m.blue?'蓝 · 回斩':'赤 · 前斩',apsara:'坠击 · 离圈',umbrella:'回伞 · 击回',tide:'震地 · 跳起',archer:'鸣镝 · 击回',reed:'笙波 · 跳过',bamboo:'穿刺 · 绕背',shark:'踏浪 · 离圈'})[m.kind];
+            const label=m.seal?'锣印 · 离圈':m.defiant?'金身 · '+(m.state==='warn'?warning.split(' · ')[1]:'架招'):m.state==='warn'?warning:m.exposed?'破绽 · 追击':m.elite?m.school.title:m.school.name;
             g.font='bold 11px "KaiTi","Microsoft YaHei",sans-serif';g.textAlign='center';g.textBaseline='bottom';
             g.lineWidth=3;g.strokeStyle='#140b23';g.strokeText(label,round(m.x),round(h-3));
             g.fillStyle=m.state==='warn'?'#ffe292':m.exposed?'#6effff':'#ffedcb';
@@ -797,7 +1086,7 @@ window.InkFlock=(()=>{
           if(m.state==='warn'&&m.school){
             rect(m.x-w-1,h+10,w*2+2,4,'#260c1a');rect(m.x-w,h+11,2*w*u,2,u>.72?'#fffcbd':'#ff7733');
           }
-          if(m.elite){
+          if(m.elite||m.kind==='bamboo'&&m.rank){
             rect(m.x-w,h+5,2*w,4,'#0f0b1b');
             rect(m.x-w+1,h+5,(2*w-2)*(m.armor?m.armor/1.84:1),2,m.armor?'#78fef1':'#ffc73d');
           }
@@ -809,7 +1098,13 @@ window.InkFlock=(()=>{
             rect(cos(a)*w,sin(a)*w*.73,3,3,i<12?'#fff9cb':m.blue?'#5ffffd':'#ff773e');
           }
         }
-        if(airborne(m)){
+        if(m.state==='evade'){
+          for(let i=0;i<6;i++){
+            const x=(m.start-m.x)*.16-i*3;
+            rect(x,-21+i*8,(m.start>m.dest?1:-1)*(12+i*4),2,i%2?'#85fff599':'#ffd58099');
+          }
+          g.rotate((m.flip?.55:-.45)*sin(u*PI));
+        }else if(airborne(m)){
           const dir=m.vy>0?-1:1,len=min(48,round(abs(m.vy)*.073));
           for(let i=-1;i<=1;i++){
             const top=dir*max(7,len-i*8);
@@ -868,6 +1163,24 @@ window.InkFlock=(()=>{
         g.restore();
       }
       for(const b of this.shots){
+        if(b.chord){
+          const dir=Math.sign(b.vx);
+          for(let j=0;j<3;j++)for(let i=-9;i<=9;i++){
+            const c=i*.125,h=17+j*6,x=b.x+dir*(h*cos(c)-j*14),y=b.y+h*sin(c);
+            rect(x-2,y-2,5,5,'#210c34');rect(x-1,y-1,3,3,j===1?'#fe8fc3':'#abf9ff');
+          }
+          rect(b.x-4,b.y-4,9,9,'#cf4378');rect(b.x-2,b.y-2,5,5,'#fffa9c');
+          continue;
+        }
+        if(b.arrow){
+          const d=Math.sign(b.vx),color=b.back?'#ffce53':'#9ceeff';
+          rect(b.x-14,b.y-2,29,5,'#0e1133');rect(b.x-13,b.y-1,27,2,color);
+          for(let i=-5;i<=5;i++){
+            rect(b.x+d*(15-abs(i)),b.y+i,4,1,color);
+            rect(b.x-d*(10+abs(i)),b.y+i,5,1,'#ff795b');
+          }
+          rect(b.x-d*25-8,b.y,16,1,color);continue;
+        }
         if(b.surf){
           const d=Math.sign(b.vx),phase=t*21;
           for(let k=0;k<19;k++){

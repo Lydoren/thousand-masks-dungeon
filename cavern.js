@@ -1,5 +1,5 @@
 'use strict';
-const ruinSkies=['wheel','forge','skyloom','','shrine','market','stage','pool','under','coral','crown','shu','sand','rainlane','docks'];
+const ruinSkies=['wheel','forge','skyloom','','shrine','market','stage','pool','under','coral','crown','shu','sand','rainlane','docks','beacon','miao','bamboo','ocean'];
 const drawCavern=(()=>{
   const {round,sin,cos,abs,max,min}=Math;
   const buffers=[],glows=new Map();
@@ -16,7 +16,7 @@ const drawCavern=(()=>{
     const g=s.g,t=r.tick;
     g.save();
     let sum=0;
-    for(const n of [4,2,1,0,5,6,7,8,9,10,11,12,13,14]){
+    for(const n of [4,2,1,0,5,6,7,8,9,10,11,12,13,14,15,16,17,18]){
       const a=r.layers[n];
       if(!a)continue;
       if(!buffers[n]){
@@ -257,10 +257,22 @@ const drawCavern=(()=>{
       }
       g.restore();
     }
-    if(!r.lands.side())r.deep.draw(s,x,y,halo);
-    r.lands.draw(s,x,y,halo);
+    if(!r.wilds.active()){
+      if(!r.lands.side())r.deep.draw(s,x,y,halo);
+      r.lands.draw(s,x,y,halo);
+    }
+    r.wilds.draw(s,x,y,halo);
     theatre.props(r,s,x,y,halo);
     swallows(r,s,x,y);
+    if(j.data.prologue?.lantern&&!j.data.prologue.spent&&!j.role.duel&&!r.wilds.ride){
+      const u=round(p.x-p.face*(46+sin(t*2)*4)),v=round(p.y-76+sin(t*4)*6);
+      g.save();g.translate(u,v);g.scale(p.face,1);halo(g,0,0,22,'#ff772a');
+      for(let k=-6;k<7;k++){
+        s.rect(k,-5+abs(k)*.5,1,11-abs(k),k%3?'#ff8133':'#ffce56');
+        s.rect(-12+abs(k)*.62,k,4,1,'#ffc855');
+      }
+      s.rect(3,-2,2,2,ink);s.rect(4,-3,1,1,paper);g.restore();
+    }
     if(p.grounded)s.rect(p.x-20,p.y,40,4,'#04071bab');
     for(const f of j.fx)if(f.kind==='trail')s.effect(f,t);
     g.save();g.translate(round(p.x),round(p.y));g.scale(p.face,1);
@@ -269,7 +281,7 @@ const drawCavern=(()=>{
     for(const o of foreground)drawRelic(g,o,t);
     treasure(r,s);
     const w=r.wisp;
-    if(p.x>=0&&!r.deep.wet()&&!r.night.flock.aim()&&!j.role.duel||r.mark){
+    if((p.x>=0||r.wilds.active())&&!r.deep.wet()&&!r.night.flock.aim()&&!j.role.duel||r.mark){
     halo(g,w.x,w.y,27,'#50eddb');
     s.kite({guide:{x:w.x,y:w.y,left:1,target:r.mark||{x:p.x+10*p.face}},p,t});
     if(r.mark){
@@ -284,8 +296,9 @@ const drawCavern=(()=>{
     }
     effects(r,s);
     theatre.front(r,s,x,y,halo);
-    r.deep.front(s,halo);r.lands.front(s,halo);
-    j.role.draw?.(s);
+    if(!r.wilds.active()){r.deep.front(s,halo);r.lands.front(s,halo);}
+    r.wilds.front(s,halo);
+    j.role.draw?.(s);r.impact.draw(s);
     g.restore();
     if(r.flash&&!reduce.matches)s.rect(0,0,640,360,'rgba(255,234,180,'+min(.38,r.flash*1.9)+')');
   }
@@ -327,9 +340,9 @@ const drawCavern=(()=>{
       const k=z.sign<0?11-i:i;
       s.rect(88+38.68*i,76,38,213,seen&1<<k?'#112a3e':'#0b182b');
     }
-    for(const h of r.ladders)if(h.x>left&&h.x<left+2368)s.rect(u(h.x),v(h.y),3,v(h.y+h.h)-v(h.y),'#dba873');
+    for(const h of r.ladders)if(h.x>left&&h.x<left+2368&&h.y<2150)s.rect(u(h.x),v(h.y),3,v(h.y+h.h)-v(h.y),'#dba873');
     for(const b of r.tiles){
-      if(b.x<left||b.x>=left+2368||b.gone||!b.h||b.kind==='edge')continue;
+      if(b.y>=2150||b.x<left||b.x>=left+2368||b.gone||!b.h||b.kind==='edge')continue;
       const gate=b.kind==='gate'||b.h>100;
       s.rect(u(b.x),v(b.y),Math.max(2,b.w*.196),gate?b.h*.14:3,gate?'#ca5749':b.kind==='lift'?'#7ef0ff':b.kind==='wood'?'#a17353':'#7a9ac0');
     }
@@ -347,16 +360,38 @@ const drawCavern=(()=>{
     z.objects.forEach((o,k)=>s.text(l.seats(o)?'✓':String(k+1),u(o.x),v(o.y)-10,14,l.seats(o)?'#74ffe0':amber));
     if(r.mark)s.text('◎',u(r.mark.x),v(r.mark.y)-12,20,amber);
     s.text('▼',u(p.x),v(p.y)-24,16,'#6cfff7');
-    s.text('青色▼ 我的位置　 金色 机关　 粉色 旧物',225,313,12,paper);
+
   }
-  function chart(r,s){
+  function wildChart(r,s){
+    const l=r.wilds,z=l.zone(),left=(z.id-17)*3700,p=r.j.p,trace=l.d.traced[z.id]||0;
+    const u=x=>round(89+(x-left)*.123),v=y=>round(74+(y-2150)*.125);
+    s.text(z.name+'  ·  '+z.title+(l.done(z.id)?' 已完成':'')+'　 旧物 '+l.d.pages.length+'/4　 驿道 '+l.d.cracks.length+'/4',320,60,14,z.color);
+    for(let i=0;i<12;i++)s.rect(89+38*i,76,37,211,trace&1<<i?'#163044':'#0b162b');
+    for(const h of r.ladders)if(h.y>=2150&&h.x>=left&&h.x<left+3700)s.rect(u(h.x),v(h.y),2,v(h.y+h.h)-v(h.y),'#c49d68');
+    for(const b of r.tiles){
+      if(b.y<2150||b.kind==='edge'||!b.w||b.gone||b.x+b.w<left||b.x>=left+3700)continue;
+      const x=Math.max(left,b.x),end=Math.min(left+3700,b.x+b.w);
+      s.rect(u(x),v(b.y),Math.max(2,u(end)-u(x)),b.h>100?b.h*.125:3,b.h>100?'#e87b5e':b.kind==='wood'?'#aa7947':'#849dbc');
+    }
+    for(const o of l.things)if(o.id===z.id&&o.y>2150&&l.present(o)){
+      const seen=trace&1<<clamp(Math.floor((o.x-left)/310),0,11);
+      const label=({arch:'门',keeper:z.actor,tunnel:'驿',letter:'◆',crack:'?',spring:'↑',wind:'↑',boat:'舟',loom:'编'})[o.kind];
+      if(seen||o.kind==='arch')s.text(label||'◇',u(o.x),v(o.y)-8,11,amber);
+    }
+    const next=l.target();
+    if(next)s.text('◎',u(next.x),v(next.y)-14,20,'#ffbfc2');
+    s.text('▼',u(p.x),v(p.y)-25,16,'#83fffa');
+  }
+  function chart(r,s,m){
     const a=x=>round(78+(x+2688)*.095),b=y=>round(y>1192?230+(y-1192)*.073:57+y*.145);
     const {d,j}=r;r.pins=[];
     s.box(21,40,598,296,'#060e22f8');
-    if(r.lands.zone())roadChart(r,s,r.lands.zone());
+    s.tag(m?'点下方地名走访四境':'1 – 4  走访四境',273,21,164,paper,13);
+    if(r.wilds.active())wildChart(r,s);
+    else if(r.lands.zone())roadChart(r,s,r.lands.zone());
     else{
     s.text('最高 '+(d.night.best||0)+' 连　灯火 '+d.night.glow+'　影偶 '+d.night.cuts.length+'/3　藏匣 '+d.chests.length+'/8　匠印 '+d.seals.length+'/3　裂墙 '+d.broken.length+'/7',320,60,14,amber);
-    for(const l of r.ladders)if(l.x>=-2688&&l.x<=2832)s.rect(a(l.x),b(l.y),2,b(l.y+l.h)-b(l.y),'#b67c60');
+    for(const l of r.ladders)if(l.x>=-2688&&l.x<=2832&&l.y<2150)s.rect(a(l.x),b(l.y),2,b(l.y+l.h)-b(l.y),'#b67c60');
     for(const tile of r.tiles){
       if(tile.x< -2688||tile.x>=2832||tile.y>1192||tile.y<110||!tile.h||!tile.w||tile.kind==='edge'||tile.gone)continue;
       const barrier=tile.kind==='wall'||tile.kind==='gate';
@@ -364,7 +399,7 @@ const drawCavern=(()=>{
     }
     r.deep.chart(s,a,b);
     for(const o of r.objects){
-      if(o.x< -2688||o.x>2832||o.y>1250&&!o.on)continue;
+      if(o.x< -2688||o.x>2832||o.y>=2150||o.y>1250&&!o.on)continue;
       const x=o.id==='home'?333:a(o.x),y=o.id==='home'?141:b(o.y)-7;
       if(o.kind==='beacon'){
         if(o.on)r.pins.push([o.id,x,y]);
@@ -377,7 +412,6 @@ const drawCavern=(()=>{
     }
     if(r.mark&&!r.lands.side())s.text('◆',a(r.mark.x),b(r.mark.y)-14,15,amber);
     if(!r.lands.side())s.text('▼',a(j.p.x),b(j.p.y)-17,14,'#4dfef1');
-    s.text('点亮灯传送　·　粉色影偶　·　青色暗道',226,313,12,paper);
     }
     for(const [i,z] of r.lands.zones.entries()){
       const x=i<2?49:604,y=i%2?198:121;
@@ -385,7 +419,13 @@ const drawCavern=(()=>{
       [...ruinsNames[z.id]].forEach((a,k)=>s.text(a,x,y-22+k*15,12,r.d.lands.done.includes(z.id)?'#80ffe6':amber));
       r.pins.push([z.key,x,y]);
     }
+    for(const [i,z] of r.wilds.portals.entries()){
+      const x=79+86*i,lit=d.lit.includes('wild'+z.id);
+      s.tag((i+1)+' '+z.name,x,313,82,lit?z.color:paper,12,r.area===z.id?'#832820':'#10223e');
+      r.pins.push(['pass'+z.id,x,313]);
+    }
     if(d.night.old){s.tag('回到旧址',432,313,84,amber);r.pins.push(['legacy',432,313]);}
+    else {s.tag('照影崖',432,313,81,amber);r.pins.push(['home',432,313]);}
     s.tag('回悬灯街',542,313,89,amber);r.pins.push(['market',542,313]);
   }
   function hud(r,s,i,m){
@@ -404,7 +444,7 @@ const drawCavern=(()=>{
     s.tag(m?'路线':'Tab 路线',470,22,69,amber,13);
     s.tag(m?'舆图':'M 舆图',551,22,64,amber,13);
     s.box(594,7,38,31);s.rect(606,15,4,14,amber);s.rect(616,15,4,14,amber);
-    if(r.chart){chart(r,s);return;}
+    if(r.chart){chart(r,s,m);return;}
     j.role.hud(s,m);
     w.boss.hud(s);
     if(j.tipTime>0)s.tag(j.tip,320,w.boss.active?94:63,min(490,j.tip.length*13+30),paper,13);
@@ -417,16 +457,16 @@ const drawCavern=(()=>{
     if(p.x<0&&(n.style||p.cd)){
       s.text(p.cd?nightArts[n.style]+' '+p.cd.toFixed(1):(m?'':'Q ')+nightArts[n.style],86,51,12,p.cd?'#c0cef0':amber);
     }
-    const q=j.role.duel?(m?'招架迎击　按挑破盾　攒气放绝技':'G 招架　U 挑空　H 职业技　Y 兵器技　T 绝技'):r.lands.side()?r.lands.caption(m)||(w.flock.aim()?(m?'挑 · 击 · 砸　架招可反击':'G 招架　U 挑空　H 职业技　Y 兵器技'):r.closeLadder?task(r,m):''):r.deep.caption(m)||(p.y>1260?'':w.caption(m)||task(r,m));
+    const q=r.wilds.caption(m)||(j.role.duel?(m?'招架迎击　按挑破盾　攒气放绝技':'G 招架　U 挑空　H 职业技　Y 兵器技　T 绝技'):r.lands.side()?r.lands.caption(m)||(w.flock.aim()?(m?'挑 · 击 · 砸　架招可反击':'G 招架　U 挑空　H 职业技　Y 兵器技'):r.closeLadder?task(r,m):''):r.deep.caption(m)||(p.y>1260?'':w.caption(m)||task(r,m)));
     if(q&&!w.boss.active&&!w.line){
-      const interact=r.lands.action()||r.deep.action()||r.near||r.closeWall||r.closeLadder||w.spot||w.hold;
+      const interact=r.wilds.action()||r.lands.action()||r.deep.action()||r.near||r.closeWall||r.closeLadder||w.spot||w.hold;
       s.tag(q,320,304,min(q.length*13+40,m?270:428),interact?'#ffebae':paper,13,interact?'#651c22ee':'#050e21db');
     }
     if(!m){
       const first=p.x<0&&j.time<13;
       if(r.deep.wet()){s.tag('W A S D 游动　 K 破浪　 J 拓印　 向上冲出井口',320,341,358,'#b0fff4',12);return;}
       if((first||!p.action||j.time<5||p.action==='idle'||w.boss.active)&&!(p.y>1260&&w.flock.aim())){
-        const text=j.role.duel?'看蓄力出招 · K 闪身接 J 突刺　 空中按 U 重砸':p.y>1260?'U 挑空　 J 追击　 空中 U 下砸　 K 闪身后 J 突刺':p.x>=0?'A D 移动　W S 爬　空格 跳　U 挑 / 砸　K 冲　J 击　F 互动':
+        const text=r.wilds.active()?'W S 攀爬　空格 跳　K 冲　J 击　F 互动　R 寻路':j.role.duel?'看蓄力出招 · K 闪身接 J 突刺　 空中按 U 重砸':p.y>1260?'U 挑空　 J 追击　 空中 U 下砸　 K 闪身后 J 突刺':p.x>=0?'A D 移动　W S 爬　空格 跳　U 挑 / 砸　K 冲　J 击　F 互动':
           w.boss.active?'U 挑空　 J 连击　 K 闪身接 J 突刺　 L '+nightArts[n.style]+'　空格 跳':
           'A D 走　W S 爬　空格 跳　U 挑 / 砸　J 击　K 冲　L '+nightArts[n.style]+'　 F 互动';
         s.tag(text,320,341,425,'#fbe9c2',12,'#051124da');

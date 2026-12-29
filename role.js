@@ -46,6 +46,7 @@ class Role{
   endDuel(){
     const r=this.j.ruins;
     if(this.duel&&r?.night){
+      r.tiles=r.tiles.filter(b=>!b.arena);
       const f=r.night.flock;
       f.list=f.list.filter(o=>!o.guest);f.shots=f.shots.filter(o=>!o.owner?.guest);
     }
@@ -62,6 +63,7 @@ class Role{
     r.resetCamera();r.nearest();w.focus();r.shield=.38;
     this.times.fill(0);this.d.qi=50;
     this.duel={id,i,rank:this.difficulty,round:1,alive:[id],elapsed:0,hits:0,x:z.start+z.sign*1650};
+    r.tiles.push({kind:'wood',arena:true,x:this.duel.x-468,y:816,w:936,h:14,dx:0,dy:0});
     const best=this.d.bests[id+this.difficulty];
     j.toast(m.school.title+' · '+(best?'最快 '+best.toFixed(2)+' 秒':['一场定胜负','连战两阵','三阵连战 · 末阵双敌'][this.difficulty]+'，看准蓄力招架'),1.75);
   }
@@ -205,13 +207,12 @@ class Role{
     };
     const n=Math.round(f.amount*(1+.021*(this.level-1)+.025*this.legacy));
     if(w){
+      const move=f.kind==='rise'?'rise':f.kind==='floor'?'slam':'rush';
       for(const m of w.flock.list)if(hit(m,m.y)){
-        const move=f.kind==='rise'?'rise':f.kind==='floor'?'slam':'rush';
-        w.flock.damage(m,n,Math.sign(m.x-f.x)||face,move);
+        w.flock.damage(m,n,Math.sign(m.x-f.x)||face,move,f.kind);
       }
       if(b.active&&hit(b,b.y)){
-        if(b.scales){b.scales=false;r.ripple(b.x,b.y,'#ffb841',76);}
-        b.damage(n);
+        b.damage(n,move,f.kind,face);
       }
     }else for(const m of j.mobs)if(hit(m,m.y-37)){
       m.hp=Math.max(0,m.hp-n);m.hit=.11;m.show=3;

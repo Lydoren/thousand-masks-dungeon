@@ -6,6 +6,8 @@
 <title>千面地宫 · 失落的百工</title>
 <meta name="theme-color" content="#040914">
 <meta name="description" content="十年前，师父出船未归。今夜，江心又发大水。四位同门奔走四方，用变脸、壁画、制伞和榫卯带十二个孩子回家。">
+<link rel="preload" as="image" href="assets/opening.webp">
+<link rel="preload" as="image" href="assets/birth.webp">
 <link rel="icon" href="assets/portrait.webp">
 <link rel="stylesheet" href="game.css">
 </head>
@@ -14,9 +16,10 @@
   <canvas width="640" height="360" aria-label="百工秘境，W S 攀爬，J 破墙，A D 移动，空格跳跃，F 交互，M 舆图，Esc 暂停"></canvas>
   <img id="art" src="assets/opening.webp" alt="千面地宫 · 失落的百工" draggable="false">
   <button id="main" aria-label="进入地宫" disabled></button>
+  <button id="memory" hidden>重温序章</button>
   <button id="slot" hidden></button>
   <button id="side">逛百工镇</button>
-  <div id="guide">召集四位同门，救出江心学堂的孩子</div>
+  <div id="guide">拜师学艺 · 亲历十年前的渡江之夜</div>
 </main>
 <script src="brain.js"></script>
 <script src="sound.js"></script>
@@ -43,10 +46,13 @@
 <script src="theatre.js"></script>
 <script src="depths.js"></script>
 <script src="lands.js"></script>
+<script src="impact.js"></script>
+<script src="wilds.js"></script>
 <script src="expedition.js"></script>
 <script src="cavern.js"></script>
 <script src="folio.js"></script>
 <script src="rescue.js"></script>
+<script src="prelude.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

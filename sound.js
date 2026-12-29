@@ -357,15 +357,25 @@
         shuttle(fx, t, 0.123, 0, 1);
         break;
       case 'hit':
-        air(fx, t, 0.12, 3150, 740, 0.34);
-        tone(fx, t, 0.18, p * 1.65, 73, 0.29, 'triangle');
-        tone(fx, t, 0.066, p * 5.1, p * 3.6, 0.073, strings);
-        break;
-      case 'heavy':
+      case 'heavy': {
+        const w=window.prelude?.weapon??window.journey?.role?.weapon??0,big=name==='heavy';
+        const hz=[162,2190,1360,1760,2860,106][w];
+        tone(fx,t,big?.155:.09,big?179:216,big?46:71,big?.34:.25,'sine',.001);
+        if(w&&w!==5){
+          tone(fx,t+.003,big?.24:.13,hz,hz*.92,.056,'sine',.001);
+          tone(fx,t,.059,hz*1.72,hz*1.58,.032,'triangle',.001);
+        }else wood(fx,t,hz,.13,0);
+        if(!big){
+          air(fx, t, 0.12, 3150, 740, 0.34);
+          tone(fx, t, 0.18, p * 1.65, 73, 0.29, 'triangle');
+          tone(fx, t, 0.066, p * 5.1, p * 3.6, 0.073, strings);
+          break;
+        }
         air(fx, t, 0.26, 1850, 260, 0.48);
         drum(fx, t + 0.007, 83, 0.38);
         tone(fx, t + 0.035, 0.36, p * 2.1, p * 0.54, 0.1, reed);
         break;
+      }
       case 'dash':
         air(fx, t, 0.22, 790, 5350, 0.28, 0.045, 0.8);
         tone(fx, t, 0.19, p * 2, p * 0.5, 0.075, 'sine', 0.023);

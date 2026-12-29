@@ -134,6 +134,7 @@ class Lands {
     }
   }
   side(){
+    if(this.r.wilds?.active())return 0;
     const x=this.r.j.p.x;
     return x<-5056?12:x<-2688?11:x>5200?14:x>2832?13:0;
   }

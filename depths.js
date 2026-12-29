@@ -9,10 +9,10 @@ class Depths {
     for(const b of r.hatches)if(this.d.holes.includes(b.hatch))this.open(b);
   }
   reset(){
-    this.way=this.fx=this.drop=null;this.jet=this.pulse=this.cool=0;
+    this.way=this.drop=null;this.jet=this.pulse=this.cool=0;
     this.swimming=false;this.fallUntil=0;this.path=null;
   }
-  wet(){const p=this.r.j.p;return p.y>1260&&p.x>=-1620&&p.x<=2832;}
+  wet(){const p=this.r.j.p;return p.y>1260&&p.y<2150&&p.x>=-1620&&p.x<=2832;}
   open(b){
     b.kind='wood';b.h=14;
     if(!this.d.holes.includes(b.hatch))this.d.holes.push(b.hatch);
@@ -50,8 +50,6 @@ class Depths {
     r.ripple(p.x,p.y,'#a8fff9',90);sound.play('splash');j.save();
   }
   attack(p){
-    if(!['slam','rush','rise','air'].includes(p.move))return false;
-    this.fx={x:p.x,y:p.y,face:p.face,move:p.move,t:0};
     if(p.move!=='slam')return false;
     const b=this.seam();if(b)this.break(b);
     const j=this.r.j;
@@ -220,7 +218,6 @@ class Depths {
   }
   step(dt,i){
     const r=this.r,j=r.j,p=j.p,k=j.pending;
-    if(this.fx&&(this.fx.t+=dt)>.25)this.fx=null;
     if(this.drop){this.descend();return true;}
     if(p.y>1260){
       const sector=Math.floor((p.x+2688)/345);
@@ -377,33 +374,13 @@ class Depths {
     if(this.wet()&&this.jet)for(let n=1;n<=16;n++)s.rect(p.x-p.vx*n*.012,p.y-33-p.vy*n*.012+sin(n*27+t*13)*15,4,3,cyan);
   }
   front(s,halo){
-    const r=this.r,n=r.night,p=r.j.p,f=this.fx,g=s.g;
+    const r=this.r,n=r.night,p=r.j.p,g=s.g;
     if(n.counter>0)halo(g,p.x,p.y-35,56,'#39eae7');
     if(this.wet()&&this.stamp()>=0){
       const i=this.stamp(),[x,y]=this.stamps[i],v=Math.max(this.r.top+97,y-96);
       g.save();g.translate(Math.round(x),Math.round(v));s.circle(0,0,26,ink);s.circle(0,0,24,'#265182');s.rect(-4,-28,8,6,amber);
       g.rotate(Math.PI*.5*this.d.turn[i]);s.circle(0,-18,4,'#ffffff');this.motif(s,0,0,i,paper);g.restore();
     }
-    if(!f)return;
-    const {sin,cos}=Math,k=f.t/.25;
-    g.save();g.translate(f.x,f.y);g.scale(f.face,1);g.globalAlpha=1-k;
-    const c=f.move==='rise'?'#45fff0':f.move==='slam'?'#ff7233':'#ffc46f';
-    if(f.move==='slam'||f.move==='rush'){
-      for(let a=0;a<31;a++){
-        const l=25+(a*11%37)+k*89;
-        const u=l*(f.move==='slam'&&a%2?-1:1);
-        const v=f.move==='slam'?-k*(a*39%77):-38+sin(a*83)*19;
-        s.rect(u-6,v,a%3?9:23,2+a%2,a%3?c:paper);
-      }
-    }else{
-      for(let h=0;h<72;h++){
-        const a=1.04-h*.04-k*1.7,dist=61+27*k;
-        const x=cos(a)*dist+16,y=sin(a)*dist-53;
-        const w=2+sin(h/72*Math.PI)*8;s.rect(x-w/2,y-w/2,w,w,c);
-        s.rect(x+cos(a)*5,y+sin(a)*5,4,4,paper);
-      }
-    }
-    g.restore();
   }
   chart(s,a,b){
     const d=this.d,cyan='#73ffe5';

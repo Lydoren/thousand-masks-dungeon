@@ -1,6 +1,6 @@
 'use strict';
 // A single connected map. All distances, including the moving floors, are world pixels.
-const ruinsNames=['水轮暗渠','窑底火塘','云上织楼','百工镇','照影崖','悬灯街','影戏台','墨龙潭','沉灯古城','珊瑚船冢','铸剑遗庭','蜀道悬楼','鸣沙画窟','江南伞巷','东海船坞'];
+const ruinsNames=['水轮暗渠','窑底火塘','云上织楼','百工镇','照影崖','悬灯街','影戏台','墨龙潭','沉灯古城','珊瑚船冢','铸剑遗庭','蜀道悬楼','鸣沙画窟','江南伞巷','东海船坞','北境雪关','苗岭萤谷','云梦竹海','鲛灯海市'];
 const patterns=[2,0,1], outlets=[1,2,3];
 const findings={
   feather:['云锦带','空中再跳一次，能登上更高的楼台。'],
@@ -14,7 +14,7 @@ const findings={
 };
 const ruinControls={left:[32,296,22],right:[119,296,22],up:[76,252,21],down:[76,335,21],
   rise:[603,244,21],dash:[491,324,22],skill:[478,263,23],jump:[542,261,24],strike:[600,310,30]};
-const region=(x,y)=>x<-2688?(x<-5056?12:11):x>2832?(x>5200?14:13):y>1260?(x< -1620?10:x<438?8:9):x< -20?(y>948?7:x< -1610?5:6):y>953?1:y<530?(x<1780?2:0):x<1290||x>2250?4:0;
+const region=(x,y)=>y>=2150?(x<-3700?15:x<0?16:x<3700?17:18):x<-2688?(x<-5056?12:11):x>2832?(x>5200?14:13):y>1260?(x< -1620?10:x<438?8:9):x< -20?(y>948?7:x< -1610?5:6):y>953?1:y<530?(x<1780?2:0):x<1290||x>2250?4:0;
 const ruInk=['#73fff1','#ff975c','#ffb4fb','','#88eeff'];
 class Expedition {
   constructor(j){
@@ -43,7 +43,7 @@ class Expedition {
     this.mover=new Climber(p,(type,hero,detail)=>this.event(type,hero,detail));
     this.wisp.x=p.x+47;this.wisp.y=p.y-91;
     this.power={};this.powerUp();
-    this.deep=new Depths(this);this.night=new LanternWalk(this);
+    this.impact=new ImpactFX(this);this.deep=new Depths(this);this.night=new LanternWalk(this);
     this.area=region(p.x,p.y);
     this.ambient={z:this.ambience(),p,data:d,area:j.area};
     this.layers=[];this.layers[this.area]=1;
@@ -159,9 +159,10 @@ class Expedition {
     item('beacon','east',2330,1192);
     wall(2574,1192,'ash');item('chest','letter',2740,1192);
     stone(2574,2638,906,102);
+    this.wilds=new Wilds(this,{block,stone,wood,wall,gate,ladder,item});
     this.lands=new Lands(this,{block,stone,wood,wall,gate,ladder,item});
   }
-  ambience(){return this.area>10?[2,1,3,0][this.area-11]:this.area>=8?this.area===10?1:0:this.area===7?4:this.area===6?2:this.area===5?3:this.area;}
+  ambience(){return this.area>10?[2,1,3,0,4,2,0,3][this.area-11]:this.area>=8?this.area===10?1:0:this.area===7?4:this.area===6?2:this.area===5?3:this.area;}
   score(){return this.area===5?'title':maps[this.ambience()];}
   hurt(n,x,y){return this.night.hurt(n,x,y);}
   inkWin(id,x,y){this.night.inkWin(id,x,y);}
@@ -185,15 +186,28 @@ class Expedition {
   resetCamera(){
     const j=this.j,p=j.p;
     j.camera=clamp(p.x-(p.x===-2490?198:300),-7424,6928);
-    this.top=clamp(p.y-(this.deep.wet()?204:270),0,1744);this.focus=p.y;
+    this.top=clamp(p.y-(this.deep.wet()?204:270),0,3660);this.focus=p.y;
     this.wisp.x=p.x+44;this.wisp.y=p.y-92;
+    const next=region(p.x,p.y);
+    if(next!==this.area){
+      this.area=next;this.layers=[];this.layers[next]=1;this.ambient.z=this.ambience();
+      sound.scene(this.score());
+    }
   }
   warp(id){
+    const z=this.wilds.portals.find(a=>'pass'+a.id===id);
+    if(z){
+      if(!this.d.lit.includes('wild'+z.id)){
+        this.wilds.transit(z.ox,z.oy,z.home+' · 走进灯门，前往'+z.name);
+        return;
+      }
+      id='wild'+z.id;
+    }
     const j=this.j,p=j.p,o=this.byId[id];
     if(!o||!this.d.lit.includes(id)&&!this.lands.zones.some(z=>z.key===id))return;
     if(!this.d.lit.includes(id)){this.d.lit.push(id);o.on=true;}
     j.role.clear();
-    this.night.reset();this.deep.reset();this.chart=false;this.mark=null;this.auto=null;j.pending={};
+    this.night.reset();this.deep.reset();this.wilds.ride=null;this.wilds.weaving=false;this.chart=false;this.mark=null;this.auto=null;j.pending={};
     Object.assign(p,{x:id==='home'?180:id==='market'?-2490:o.x,y:['home','market'].includes(id)?816:o.y,grounded:true,vx:0,vy:0,action:'idle',timer:0,phase:0,drop:0,face:1});
     this.mover=new Climber(p,(type,hero,detail)=>this.event(type,hero,detail));
     this.loot=null;this.parts=[];this.rings=[];j.fx=[];j.tipTime=0;
@@ -248,10 +262,11 @@ class Expedition {
   }
   attack(p,skill){
     const j=this.j;
-    if(!skill&&(!p.move||p.move==='light'||p.move==='air'))j.effect('swipe',p.x,p.y-38,.18,{face:p.face,seq:p.seq,move:p.move});
+    this.impact.swing(p);
     let struck=this.night.hit(p,skill);
-    if(this.lands.attack(p,skill))struck=true;
-    if(this.deep.attack(p))struck=true;
+    if(this.wilds.active()){
+      if(this.wilds.attack(p,skill))struck=true;
+    }else if(this.lands.attack(p,skill)||this.deep.attack(p))struck=true;
     for(const b of this.tiles){
       if(b.kind!=='wall'||b.gone||p.y<b.y||p.y-63>b.y+b.h)continue;
       const x=clamp(p.x,b.x,b.x+b.w);
@@ -296,9 +311,10 @@ class Expedition {
   }
   use(o=this.near){
     const j=this.j,d=this.d;
+    if(this.wilds.use())return;
     if(!o){
       if(this.deep.fallUntil>this.tick)return;
-      if(this.lands.use()||!this.lands.side()&&this.deep.use()||this.night.use())return;
+      if(!this.wilds.active()&&(this.lands.use()||!this.lands.side()&&this.deep.use()||this.night.use()))return;
       if(this.closeWall){j.p.face=Math.sign(this.closeWall.x+32-j.p.x);j.press('strike');}
       else if(this.closeLadder)this.auto={object:this.closeLadder,down:j.p.y<=this.closeLadder.y+10};
       else this.hint();
@@ -363,7 +379,7 @@ class Expedition {
   needle(){return .5+.48*Math.sin(this.tick*3.45);}
   hint(sealsOnly=false){
     const j=this.j,d=this.d,p=j.p;
-    if(!sealsOnly&&(this.lands.guide()||this.night.guide()))return;
+    if(!sealsOnly&&(this.wilds.guide()||this.lands.guide()||this.night.guide()))return;
     const list=[];
     const add=(o,priority)=>{
       if(!o||o===this.mark&&this.markTime>0&&!sealsOnly)return;
@@ -375,7 +391,7 @@ class Expedition {
     if(!sealsOnly){
       if(!d.awake&&d.seals.length===3)add(this.byId.mask,9);
       for(const o of this.objects)if(o.kind==='chest'&&!o.on)add(o,3.2);
-      for(const b of this.tiles)if(b.kind==='wall'&&!b.gone){b.type='wall';add(b,4.1);}
+      for(const b of this.tiles)if(b.kind==='wall'&&b.y<2150&&!b.gone){b.type='wall';add(b,4.1);}
       if(!d.open.includes('bridge'))add(this.byId.bridge,3.7);
     }
     const goal=j.kite.choose(list,p.x)||this.byId.town;
@@ -402,9 +418,9 @@ class Expedition {
       if(x<148&&y>234)return this.direction(x,y);
     }
     if(this.deep.fallUntil>this.tick&&y>283&&y<329&&x>169&&x<460)return;
-    if(y>283&&y<329&&x>169&&x<460&&(this.near||this.closeWall||this.closeLadder||this.lands.caption(mobile)||this.deep.caption(mobile)||this.night.caption(mobile))){this.use();return;}
+    if(y>283&&y<329&&x>169&&x<460&&(this.near||this.closeWall||this.closeLadder||this.wilds.caption(mobile)||this.lands.caption(mobile)||this.deep.caption(mobile)||this.night.caption(mobile))){this.use();return;}
     const wx=x+this.j.camera,wy=y+this.top;
-    if(this.lands.tap(wx,wy)||!this.lands.side()&&this.deep.tap(wx,wy)||this.night.tap(wx,wy))return;
+    if(this.wilds.tap(wx,wy)||!this.wilds.active()&&(this.lands.tap(wx,wy)||!this.lands.side()&&this.deep.tap(wx,wy))||this.night.tap(wx,wy))return;
     if(Math.abs(wx-2376)<48&&Math.abs(wy-(764-this.ascend*82))<52){
       if(this.near===this.byId.mask)this.use();else this.auto={object:this.byId.mask};
       return;
@@ -500,26 +516,37 @@ class Expedition {
     const j=this.j,p=j.p,d=this.d;
     if(this.chart)return;
     if(!d.visited)d.visited=true;
+    if(j.data.prologue?.intro===1&&j.time>4.25&&!j.tipTime&&this.area===5&&p.x<-2310){
+      j.data.prologue.intro=2;
+      j.toast('← 石门通苗岭　·　向右救阿绒　·　打开四海召集同门',4.6);
+    }
     this.tick+=dt;
     this.ascend=nudge(this.ascend,Math.abs(p.x-2376)<94&&Math.abs(p.y-816)<130?1:0,dt*3.4);
     for(const k of ['markTime','trail','bloom','flash','shield','freeze'])this[k]=Math.max(0,this[k]-dt);
     if(!this.markTime)this.mark=null;
     const i=this.steer(input,dt);
+    this.impact.step(dt);
     this.mechanics(dt,i);
-    if(!this.freeze&&!this.lands.step(dt,i)&&(this.lands.side()||!this.deep.step(dt,i))&&!this.night.reel(dt,i)){
+    // 骑乘、编桥和水下游动需要独占本帧的移动输入。
+    const busy=this.freeze||this.wilds.step(dt,i)||(!this.wilds.active()&&
+      (this.lands.step(dt,i)||!this.lands.side()&&this.deep.step(dt,i)));
+    if(!busy&&!this.night.reel(dt,i)){
       this.night.face(i);
       if(!i.x&&this.closeWall&&(i.hit||j.pending.strike))p.face=Math.sign(this.closeWall.x+32-p.x)||1;
-      this.power.wings=!!this.deep.d.wings;
+      this.power.weapon=j.role.weapon;this.power.wings=!!this.deep.d.wings;
       this.mover.update(dt,i,j.pending,this.tiles.filter(b=>b.w>0&&b.h>0),this.ladders,this.power);
     }
     this.night.step(dt,i);
     if(p.action==='dash'&&!this.trail){
       this.trail=.028;j.effect('trail',p.x,p.y,.145,{face:p.face});
     }
-    if(p.y>2130)this.warp('home');
+    if(p.y>4040)this.warp('home');
     this.nearest();
     if(this.closeWall&&this.power.smash&&p.action==='dash')this.smash(this.closeWall,p.x,p.y-32);
     for(const o of this.objects)if(o.kind==='beacon'&&!o.on&&Math.abs(o.x-p.x)<40&&Math.abs(o.y-p.y)<55){
+      if(j.data.prologue?.lantern&&j.data.prologue.spent){
+        j.data.prologue.spent=false;j.toast('新灯照亮了师父的鱼灯。它又能替你挡下一次重伤。',3);
+      }
       d.lit.push(o.id);o.on=true;j.hp=j.max;this.ripple(o.x,o.y-46,'#ffdb8d');
       sound.play('pick');j.save();
     }
@@ -532,9 +559,9 @@ class Expedition {
       this.area=next;this.ambient.z=this.ambience();
       sound.scene(this.score());
     }
-    for(const n of [0,1,2,4,5,6,7,8,9,10,11,12,13,14])this.layers[n]=nudge(this.layers[n]||0,Number(n===this.area),dt*1.85);
+    for(const n of [0,1,2,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18])this.layers[n]=nudge(this.layers[n]||0,Number(n===this.area),dt*1.85);
     const aiming=!!this.mark&&this.markTime>0;
-    const w=this.wisp,target=this.deep.steer()||this.mark;
+    const w=this.wisp,target=(!this.wilds.active()&&this.deep.steer())||this.mark;
     const dx=aiming?target.x-p.x:(this.near?80:44)*p.face,dy=aiming?target.y-p.y:-8;
     const ratio=aiming?Math.min(1,114/Math.max(1,Math.hypot(dx,dy))):1;
     w.x+=(p.x+dx*ratio-w.x)*(1-Math.exp(-5*dt));
@@ -549,9 +576,9 @@ class Expedition {
       clamp(p.x-300+clamp(p.vx*.22,-48,48)+102*clamp(1-Math.abs(p.x+2490)/176,0,1),-7424,6928);
     j.camera+=(left-j.camera)*(1-Math.exp(-7.9*dt));
     const lead=p.vy>155?clamp(p.vy*.14,0,68):0;
-    const top=clamp(this.focus-(wet?205:270)+(wet?clamp(p.vy*.15,-43,43):lead),0,1744);
+    const top=clamp(this.focus-(wet?205:270)+(wet?clamp(p.vy*.15,-43,43):lead),0,3660);
     this.top=clamp(this.top+(top-this.top)*(1-Math.exp(-10.5*dt)),p.y-309,p.y-114);
-    this.top=clamp(this.top,0,1744);
+    this.top=clamp(this.wilds.ride?p.y-173:this.top,0,3660);
   }
   draw(...args){drawCavern(this,...args);}
 }

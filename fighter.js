@@ -262,16 +262,25 @@ window.drawFighter = (() => {
       [0,33,12,52,11,31,-3,26,-14,27,-9,5],
       [0,38,13,57,37,53,-22,41,11,22,-27,9]
     ],
+    // 前手探路、后手撩拳、转胯蹬腿。蓄力和收招比挥击用的帧数更多。
     strike:[
-      [[0,ready],[.15,[-6,33,-4,54,-21,42,24,51,-31,5,24,5]],
-       [.34,[8,34,17,52,-7,37,58,49,-26,5,34,5]],[.48,[10,32,17,50,-6,36,57,47,-25,5,34,5]],
-       [.79,[4,34,12,53,-11,42,33,50,-30,5,31,5]],[1,ready]],
-      [[0,ready],[.15,[-4,27,6,43,1,24,31,45,-32,5,28,5]],
-       [.34,[7,41,13,62,38,90,27,42,-23,11,26,5]],[.52,[7,42,15,62,36,95,31,45,-21,12,26,5]],
-       [.78,[2,36,7,56,22,62,25,44,-27,6,28,5]],[1,ready]],
-      [[0,ready],[.16,[0,38,-6,61,-26,44,18,57,-19,5,16,31]],
-       [.34,[12,41,-3,56,-34,56,19,42,-8,5,58,58]],[.51,[10,40,-4,56,-29,54,15,43,-7,5,57,53]],
-       [.75,[4,34,1,55,-24,40,24,53,-18,5,26,19]],[1,ready]]
+      [[0,ready],[.17,[-5,30,-4,51,-23,38,16,46,-31,5,27,10]],
+       [.23,[-1,27,6,45,-14,34,30,51,-31,5,34,8]],
+       [.34,[8,29,24,46,2,33,64,43,-31,5,40,5]],
+       [.49,[9,28,25,45,1,32,63,41,-31,5,40,5]],
+       [.72,[3,31,12,50,-6,43,34,47,-26,8,36,5]],[1,ready]],
+      [[0,ready],[.15,[-6,25,5,39,-9,20,32,50,-31,5,28,7]],
+       [.225,[-1,25,13,40,13,23,34,49,-31,5,34,8]],
+       [.34,[9,32,22,50,58,51,30,34,-28,6,38,5]],
+       [.46,[9,37,17,58,43,78,25,39,-24,9,38,5]],
+       [.62,[7,33,11,54,31,65,24,40,-25,8,37,5]],
+       [.82,[2,32,4,53,-10,39,28,47,-30,5,31,5]],[1,ready]],
+      [[0,ready],[.12,[-8,30,-6,51,-26,50,20,54,-24,5,16,13]],
+       [.235,[-3,37,-11,58,-31,63,17,61,-12,5,12,37]],
+       [.34,[13,38,-4,51,-37,48,15,35,-12,5,63,45]],
+       [.48,[14,37,-5,50,-38,49,14,35,-12,5,63,43]],
+       [.67,[3,33,-4,54,-27,48,24,56,-12,5,23,24]],
+       [.82,[1,26,14,41,-11,25,26,30,-29,5,34,5]],[1,ready]]
     ],
     // 蹬地、送胯、挑拳。左膝跟拳，挥空时落回原地。
     rise:[[0,ready],[.18,[-6,24,6,39,-24,30,16,10,-31,5,22,5]],
@@ -371,6 +380,9 @@ window.drawFighter = (() => {
       p[1]+=b;p[3]+=b*1.7;p[5]+=sin(t*4+.54)*2;p[7]+=b*2;
       p[4]-=b;p[6]-=b;return p;
     }
+    return keyframe(track,phase);
+  }
+  function keyframe(track,phase){
     let i=1;while(i<track.length-1&&phase>track[i][0])i++;
     const [a,P]=track[i-1],[b,Q]=track[i],k=(phase-a)/(b-a),v=k*k*(3-2*k);
     return P.map((x,j)=>x+(Q[j]-x)*v);
@@ -567,20 +579,44 @@ window.drawFighter = (() => {
   const grips=[
     null,[21,-15,28,1],[15,-16,16,1],[20,-15,54,1],[23,-16,13,.82],[16,-19,39,1]
   ];
+  // 髋、领、双踝。枪先拧腰再直送，刀剑用腰带臂，锤落时屈膝沉肩。
+  const stance=[0,37,4,57,-31,5,29,5];
+  const lunge=[[0,stance],[.17,[-8,29,-7,50,-31,5,27,11]],
+    [.235,[-4,25,4,44,-31,5,35,10]],[.34,[10,27,27,42,-31,5,41,5]],
+    [.5,[11,26,28,40,-31,5,41,5]],[.72,[4,30,12,49,-25,7,36,5]],[1,stance]];
+  const cross=[[0,stance],[.175,[-6,25,5,41,-31,5,27,7]],
+    [.23,[0,26,13,42,-31,5,36,7]],[.34,[8,31,23,48,-30,5,37,5]],
+    [.48,[8,35,13,57,-25,9,37,5]],[.69,[3,31,6,52,-26,6,33,5]],[1,stance]];
+  const chop=[[0,stance],[.13,[-6,33,-12,55,-31,5,19,12]],
+    [.205,[-5,34,-9,57,-31,5,28,17]],[.27,[1,31,10,51,-31,5,39,9]],
+    [.34,[8,27,23,44,-31,5,41,5]],[.46,[9,23,27,36,-31,5,41,5]],
+    [.64,[6,25,19,42,-28,6,39,5]],[.81,[2,28,8,48,-28,7,32,5]],[1,stance]];
+  const crush=[[0,stance],[.12,[-6,26,-3,45,-31,5,22,9]],
+    [.23,[-6,36,-13,58,-31,5,20,19]],[.285,[0,32,8,51,-31,5,36,8]],
+    [.34,[8,24,22,40,-31,5,42,5]],[.44,[9,20,26,33,-31,5,42,5]],
+    [.59,[9,23,23,38,-31,5,42,5]],[.76,[4,25,14,43,-24,8,38,5]],
+    [.87,[1,29,6,50,-29,5,30,5]],[1,stance]];
+  const footwork=[null,[lunge,cross,chop],[lunge,cross,lunge],[chop,cross,chop],
+    [lunge,cross,chop],[chop,cross,crush]];
   const cuts=[
-    [[0,0,0,0],[.16,7,7,78],[.34,34,-4,2],[.51,31,-14,-20],[.72,18,-17,-26],[1,0,0,0]],
-    [[0,0,0,0],[.15,16,-22,-28],[.34,36,-8,15],[.53,24,13,51],[.76,20,3,51],[1,0,0,0]],
-    [[0,0,0,0],[.13,7,18,97],[.23,24,14,47],[.34,36,-4,3],[.54,35,-19,-24],[.72,24,-17,-19],[1,0,0,0]]
+    [[0,0,0,0],[.18,0,1,79],[.24,14,9,62],[.34,35,-2,3],[.5,32,-13,-17],[.72,14,-16,-22],[1,0,0,0]],
+    [[0,0,0,0],[.19,7,-21,-22],[.25,23,-17,-11],[.34,35,-9,9],[.51,24,16,61],[.7,13,7,77],[1,0,0,0]],
+    [[0,0,0,0],[.18,-5,18,124],[.25,12,17,82],[.34,35,-3,4],[.49,29,-9,-27],[.68,23,-12,-19],[1,0,0,0]]
   ];
   const thrust=[
-    [[0,0,0,0],[.14,3,-11,9],[.34,35,-4,0],[.54,33,-4,2],[.73,7,-8,12],[1,0,0,0]],
-    [[0,0,0,0],[.15,6,-16,-9],[.34,34,-8,4],[.49,29,4,32],[.69,21,3,46],[1,0,0,0]],
-    [[0,0,0,0],[.16,9,6,31],[.34,37,-1,-3],[.66,33,-11,-12],[1,0,0,0]]
+    [[0,0,0,0],[.205,1,-7,1],[.34,35,-3,1],[.51,34,-2,2],[.73,6,-8,9],[1,0,0,0]],
+    [[0,0,0,0],[.19,9,-15,-16],[.34,34,-9,4],[.48,28,5,32],[.67,17,3,42],[1,0,0,0]],
+    [[0,0,0,0],[.135,4,3,27],[.237,-3,-3,6],[.34,39,-1,-2],[.61,35,-4,-4],[.81,7,-10,9],[1,0,0,0]]
+  ];
+  const saber=[
+    [[0,0,0,0],[.17,3,18,118],[.23,19,15,73],[.34,33,-7,0],[.49,30,-14,-19],[.73,17,-17,-12],[1,0,0,0]],
+    cuts[1],
+    [[0,0,0,0],[.19,-11,21,146],[.26,10,19,96],[.34,34,-5,-3],[.48,27,-9,-33],[.73,26,-12,-19],[1,0,0,0]]
   ];
   const cleave=[
-    [[0,0,0,0],[.13,-2,18,121],[.23,20,17,61],[.34,34,-9,1],[.52,31,-18,-34],[.77,27,-19,-22],[1,0,0,0]],
-    [[0,0,0,0],[.14,12,-24,-15],[.34,33,-12,1],[.56,24,8,34],[.78,24,8,56],[1,0,0,0]],
-    [[0,0,0,0],[.11,-9,21,119],[.26,22,17,48],[.34,35,-3,0],[.58,31,-18,-29],[.81,24,-15,-23],[1,0,0,0]]
+    [[0,0,0,0],[.19,-4,19,134],[.26,17,17,77],[.34,30,-14,-24],[.48,26,-7,-23],[.69,23,-10,-19],[1,0,0,0]],
+    [[0,0,0,0],[.19,12,-20,-8],[.34,33,-12,4],[.51,21,13,57],[.71,14,10,75],[1,0,0,0]],
+    [[0,0,0,0],[.14,-10,12,138],[.24,-3,25,126],[.285,20,17,65],[.34,30,-12,-21],[.48,25,-6,-20],[.69,24,-13,-17],[.84,16,-18,-3],[1,0,0,0]]
   ];
   const flourish=[
     [[0,0,0,0],[.16,7,-1,37],[.34,38,-5,4],[.5,35,-7,-9],[.69,26,-8,-14],[1,0,0,0]],
@@ -605,7 +641,7 @@ window.drawFighter = (() => {
     if(action==='jump'||action==='fall'){angle-=22;dy+=6;}
     if(run&&weapon===4)open=.56+.16*cos(f);
     if(action==='crouch'||action==='land'||action==='hurt'){dy+=4;angle+=21;}
-    const track=hit?finishers[action==='skill'?'skill':move]||(weapon===2?thrust:weapon===4?flourish:weapon===5?cleave:cuts)[seq]:action==='dash'?finishers.dash:null;
+    const track=hit?finishers[action==='skill'?'skill':move]||[null,cuts,thrust,saber,flourish,cleave][weapon][seq]:action==='dash'?finishers.dash:null;
     if(track){
       let i=1;
       while(i<track.length-1&&phase>track[i][0])i++;
@@ -618,18 +654,19 @@ window.drawFighter = (() => {
       open=.2+.8*unit((phase-.12)/.2)*unit((.85-phase)/.2);
       if(phase>.85)open=mix(.2,base[3],(phase-.85)/.15);
       if(move==='slam'&&weapon===4&&phase>.46){angle=Math.max(0,angle);open=Math.min(.48,open);dy=Math.max(-9,dy);}
-      // 第三招用沉胯收步代替拳套的高踢。
-      if(action==='strike'&&seq===2){
-        const air=move==='air',q=unit(phase/.21)*unit((1-phase)/.28);
-        p[2]+=q*22;
-        p[1]-=q*(air?3:9);p[3]-=q*8;
-        p[8]-=q*13;p[10]=mix(p[10],air?14:34,q);p[11]=mix(p[11],air?26:5,q);
+      if(action==='strike'&&(!move||move==='light')){
+        const f=keyframe(footwork[weapon][seq],phase);
+        for(let j=0;j<4;j++){p[j]=f[j];p[j+8]=f[j+4];}
+      }else if(action==='strike'&&move==='air'&&seq===2){
+        const q=unit(phase/.21)*unit((1-phase)/.28);
+        p[2]+=q*22;p[1]-=q*3;p[3]-=q*8;
+        p[8]-=q*13;p[10]=mix(p[10],14,q);p[11]=mix(p[11],26,q);
       }
     }
     if(weapon===4&&p[3]+dy<33)angle=Math.max(16,angle);
-    if(weapon===5&&p[3]+dy<23)angle=Math.max(-5,angle);
     const theta=angle*PI/180;
     let x=p[2]+dx,y=p[3]+dy;
+    if(weapon===5&&hit)y=Math.max(y,14*Math.abs(cos(theta))-40*Math.min(0,sin(theta)));
     // 前手持刃，双手长柄的后手始终落在同一直线上。
     if(two){
       const d=weapon===5?15:22;
@@ -641,38 +678,88 @@ window.drawFighter = (() => {
     p[4]=x;p[5]=y;
     return p.concat(theta,open);
   }
-  for(const tone of ['99f3ff','ff9455','ffd466','77fade','ffa851']){
+  const ghosts=[];
+  for(const tone of ['99f3ff','ff9455','ffd466','77fade','ffa851','ffb35e']){
+    const rgb=rgba(tone)&0xffffff;
+    ghosts.push(Array.from({length:70},(_,i)=>(i===1?0x48000000:0x24000000)|rgb));
     for(const color of attire){
-      const rgb=rgba(tone)&0xffffff;
       color.push(0x3a000000|rgb,0x80000000|rgb,0xd8000000|rgb,0xefffffff);
     }
   }
+  // 胯部随蹬地推进，后脚前半段钉在地面；踩实前脚之后才提后脚跟。
+  function brace(p,pts,weapon,phase,seq){
+    // 格挡在起手时架刃，末段回到原姿态。跑动中仅调整肩、肘与握点。
+    const guard=p.guardTime??(p===window.journey?.p?window.journey.role.guard:0);
+    if(guard>0&&['idle','run','land','crouch'].includes(p.action)){
+      const q=unit(guard*18)*unit((.34-guard)*14),still=p.action!=='run';
+      const pole=weapon===2||weapon===5,angle=weapon===2?1.20:1.36;
+      const hold=pole?22:0,base=weapon?40:53;
+      const pose=[-5,29,-2,51,25,base,pole?25-hold*cos(angle):12,pole?base-hold*sin(angle):42,-32,5,29,5,angle,1];
+      for(let i=0;i<pts.length;i++)if(still||i<8||i>=12)pts[i]=mix(pts[i],pose[i],q);
+    }
+    if(p.move==='light'&&p.grounded){
+      const u=unit((.73-phase)/.29),lead=unit((1-phase)/.26);
+      const drive=Math.min(12,Math.max(-8,p.plant||0))*u;
+      pts[8]-=drive*.65;pts[9]+=Math.abs(drive)*.23;
+      pts[0]-=drive*.28;pts[1]-=Math.abs(drive)*.14;
+      if(weapon||seq!==2)pts[10]-=Math.min(11,Math.max(-6,p.follow||0))*lead;
+    }
+    if(!p.recoil||!p.move)return pts;
+    const peak=({rise:.32,slam:.61,air:.32,rush:.30})[p.move]??.34;
+    const k=sin(Math.PI*unit((phase-peak)/.225));
+    const weight=k*(weapon===5?4:seq===2?5:3);
+    // 击中时肩和手先被弹回，双脚不动。打空则沿原弧挥完。
+    pts[2]-=weight;pts[3]-=k*2;
+    const hands=weapon?[4,6]:seq===2?[10]:seq===1?[4]:[6];
+    for(const j of hands){
+      pts[j]-=weight*1.75;
+      pts[j+1]+=p.move==='rise'?-weight:weight*.4;
+    }
+    return pts;
+  }
   // 逐段采样上一小段时间的刃尖和刃脊。横扫形成弧，突刺保留一道笔直的锋芒。
-  function swish(p,t,w,phase,seq,action,move,handX,handY,a){
-    const slam=move==='slam',start=slam?.29:.12,peak=slam?.61:.34;
-    if(phase<start||phase>peak+.28)return;
-    const reach=[0,47,63,44,33,40][w],color=41+(w-1)*4;
-    const speed=unit((phase-start)*7)*unit((peak+.28-phase)*5);
-    const d=Math.min(.225,phase-start),steps=8;
+  function swish(p,t,w,phase,seq,action,move,now){
+    const slam=move==='slam',start=slam?.32:.17,peak=slam?.61:move==='rush'?.3:.34;
+    if(phase<=start||phase>=peak+.225||!w&&action==='skill')return;
+    const reach=[6,48,65,45,33,41][w],idx=(w||6)-1,color=41+idx*4;
+    const hand=w||move==='rush'||seq===1?4:seq===2?10:6;
+    const speed=unit((phase-start)*8)*unit((peak+.225-phase)*6);
+    const straight=w===2&&seq!==1&&!slam&&move!=='rise'||move==='rush'||!w&&seq!==1&&move!=='rise'&&!slam;
+    const d=Math.min(.22,phase-start),steps=straight?8:16;
     let old,prev;
     for(let i=0;i<=steps;i++){
       const age=d*(1-i/steps),q=phase-age;
-      let x=handX,y=handY,r=a;
-      if(i!==steps){
-        const pts=equip(pose(action,q,seq,t,move),w,action,move,q,seq,t);
-        x=pts[4];y=pts[5];r=pts[12];
-      }
+      const pts=i===steps?now:equip(pose(action,q,seq,t,move),w,action,move,q,seq,t);
+      let x=pts[hand],y=pts[hand+1],r=pts[12]||0;
       const s=sin(r),c=cos(r),dt=age*(p.duration||.24);
       x-=Math.max(-19,Math.min(22,(p.vx||0)*(p.face||1)*dt));y+=Math.max(-17,Math.min(28,(p.vy||0)*dt));
-      const width=(7+reach*.19)*speed*i/steps;
+      if(i===steps/2&&phase<peak+.085&&speed>.61){
+        const lut=colors;
+        colors=ghosts[idx];
+        if(w)blade(w,x,y,r,pts[13],t);
+        else if(hand===10)boot(x,y,false,.25);
+        else fist(x,y,1);
+        colors=lut;
+      }
+      const width=(straight?5:w?9+reach*.2:8)*speed*i/steps;
       const edge=(n,thick=0)=>[x+c*(reach+n)-s*thick,Math.max(2,y+s*(reach+n)+c*thick)];
-      const tip=edge(0,1),ridge=edge(-width,3+width*.38);
+      const tip=edge(w===5?4:0,straight?-5:1),ridge=edge(straight?0:-width,straight?-5+2*width:3+width*.22);
       if(i){
         const k=unit(i*speed/steps);
         poly(color+(k>.64?1:0),...old,...tip,...ridge,...prev);
         line(...old,...tip,color+(k>.83?3:k>.52?2:k>.26?1:0));
+        if(k>.37)line(...prev,...ridge,color+(k>.68?2:1));
       }
       old=tip;prev=ridge;
+    }
+    if(straight&&speed>.4){
+      const x=now[hand]+reach,y=now[hand+1]+sin(now[12]||0)*reach;
+      for(const side of [-1,1]){
+        const len=(side<0?39:27)*speed,h=y+side*(w?7:10);
+        line(x-len-8,h+side*2,x-10,h,color+1);
+        line(x-len*.61-6,h,x-6,h,color+2);
+        line(x-10,h,x-5,h,color+3);
+      }
     }
   }
   // 以握点为原点，刃、护手、缠柄、枪缨共享同一次旋转。
@@ -697,7 +784,7 @@ window.drawFighter = (() => {
       shape(1,6,-4,37,-3,48,0,37,4,6,5);
       shape(38,7,-3,37,-2,46,0,37,3,7,4);
       shape(40,8,0,46,0,37,3,8,4);
-      ray(9,3,37,2,9);ray(7,0,42,0,41);ray(9,-2,34,-2,39);
+      ray(9,3,37,2,9);ray(7,0,42,0,40);ray(9,-2,34,-2,39);
       shape(1,9,0,11,10,6,8,4,0,6,-8,11,-9);
       shape(26,8,0,10,8,7,7,5,0,7,-7,10,-8);
       ray(8,-7,8,7,28);ring(7,0,3,1);ring(7,0,2,28);ring(7,0,1,16);
@@ -718,7 +805,7 @@ window.drawFighter = (() => {
       }
       shape(1,41,-3,48,-5,65,0,48,6,41,3);
       shape(38,43,-2,48,-4,63,0,48,5,43,2);
-      shape(41,43,0,63,0,48,5,43,2);
+      shape(40,43,0,63,0,48,5,43,2);
       ray(45,0,59,0,39);ray(47,4,58,1,9);
       shape(1,38,-4,43,-4,43,5,38,5);
       shape(26,39,-3,42,-3,42,4,39,4);ray(39,2,42,2,29);
@@ -779,9 +866,10 @@ window.drawFighter = (() => {
     v.points=points;last.set(p,v);
     return points;
   }
-  return function drawFighter(ctx,p,time=0,mask=-1) {
+  function drawFighter(ctx,p,time=0,mask=-1) {
     const action=p.action,phase=Math.min(1,Math.max(0,p.phase||0)),seq=p.seq%3||0;
-    const role=window.journey?.role,hero=p.hero??role?.hero??0,weapon=p.weapon??role?.weapon??0;
+    const role=window.journey?.role,hero=p.hero??role?.hero??0;
+    const weapon=(action==='strike'?p.swingWeapon:undefined)??p.weapon??role?.weapon??0;
     colors=attire[hero]||attire[0];
     const joints=pose(action,phase,seq,time,p.move);
     if(hero&&action==='idle'){
@@ -796,7 +884,9 @@ window.drawFighter = (() => {
         joints[7]+=hero===2?6:hero===1?4:13;
       }
     }
-    const [x,y,u,v,hx,hy,jx,jy,ax,ay,bx,by,angle,open]=transition(p,time,equip(joints,weapon,action,p.move,phase,seq,time));
+    const points=equip(joints,weapon,action,p.move,phase,seq,time);
+    const body=transition(p,time,brace(p,points,weapon,phase,seq));
+    const [x,y,u,v,hx,hy,jx,jy,ax,ay,bx,by,angle,open]=body;
     const w=action==='run'||action==='dash'?1:action==='strike'||action==='vault'?sin(phase*PI):
       action==='swim'?.75:action==='slide'?.62:action==='climb'||action==='push'?.16:0;
     const climb=action==='climb';
@@ -804,7 +894,7 @@ window.drawFighter = (() => {
     const kick=!weapon&&action==='strike'&&seq===2;
     const center=u+(u-x)*.26, shoulder=u-6;
     pixels.fill(0);
-    if(angle!==undefined&&(action==='strike'||action==='skill'))swish(p,time,weapon,phase,seq,action,p.move,hx,hy,angle);
+    if(action==='strike'||action==='skill')swish(p,time,weapon,phase,seq,action,p.move,body);
     leg(x-4,y,ax,ay,climb?-.68:1,true,climb?.08:Math.min(.54,(ay-5)*.12),hero);
     if(!kick&&!swim)leg(x+5,y,bx,by,climb?.68:1,false,climb?-.08:-Math.min(.7,(by-5)*.135),hero);
     coat(x,y,time,w);
@@ -836,5 +926,14 @@ window.drawFighter = (() => {
     if(hero===2)pauldron(shoulder+shift-1,v-4);
     ink.putImageData(frame,0,0);
     ctx.drawImage(layer,-ox,-oy);
+  }
+  // 击火和骨骼取相同的姿势。手背、脚尖或锤心到达的位置与画面同步。
+  drawFighter.contact=p=>{
+    const w=p.swingWeapon??p.weapon??0,seq=p.seq||0;
+    const pts=equip(pose('strike',p.phase,seq,0,p.move),w,'strike',p.move,p.phase,seq,0);
+    const hand=w||p.move==='rush'||seq===1?4:seq===2?10:6;
+    const length=[5,45,61,42,29,32][w],angle=pts[12]||0;
+    return {x:p.x+p.face*(pts[hand]+length*cos(angle)),y:p.y-pts[hand+1]-length*sin(angle)};
   };
+  return drawFighter;
 })();

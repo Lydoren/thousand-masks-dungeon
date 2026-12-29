@@ -35,7 +35,8 @@ class LanternWalk {
     this.r=r;this.s=r.d.night;
     this.lion=new LittleLion(r);r.cageHits=0;
     this.boss=new InkDragon(r);
-    this.flock=new InkFlock(r,spawns.filter(a=>!this.s.ink.includes(a[0])).map(([id,kind,x,y,left,right,elite,hp])=>({id,kind,x,y,left,right,elite,hp})));
+    const roster=spawns.concat(r.wilds.spawns.map(({kind,x,y,left,right,elite},k)=>['wildInk'+k,kind,x,y,left,right,elite]));
+    this.flock=new InkFlock(r,roster.filter(a=>!this.s.ink.includes(a[0])).map(([id,kind,x,y,left,right,elite,hp])=>({id,kind,x,y,left,right,elite,hp})));
     this.chain=this.chainLife=this.counter=this.cool=this.guard=this.confetti=this.slow=0;
     this.line=null;this.treat=0;this.dance=0;this.beat=0;
     this.fly=[];this.notes=[];this.spot=null;this.stageSong=0;
@@ -107,6 +108,12 @@ class LanternWalk {
     j.hp=Math.max(0,j.hp-n);r.shield=.88;p.inv=.45;j.shake=4;
     j.burst(p.x,p.y-38,'#ff6947',10);sound.play('hurt');
     this.flash(p.x,p.y-71,'−'+n,'#ff745e');this.chainLife=0;
+    if(!j.hp&&j.data.prologue?.lantern&&!j.data.prologue.spent&&!j.role.duel){
+      j.data.prologue.spent=true;j.hp=Math.ceil(j.max*.35);r.shield=1.85;
+      r.ripple(p.x,p.y-46,'#ffbc53',138);sound.play('bell');
+      j.toast('“拉紧了。”师父的鱼灯替你挡了一击。点亮新宫灯可以重燃。',4.2);
+      j.save();return true;
+    }
     if(!j.hp){
       const was=this.boss.active;
       const pin=was&&r.d.lit.includes('lake')?'lake':r.d.lit.filter(id=>id!=='legacy').slice().sort((a,b)=>{
@@ -198,7 +205,7 @@ class LanternWalk {
     if(this.flock.guarded&&!boss)return true;
     if(hit||boss){
       if(boss||this.flock.lastTarget){
-        r.mover.confirm(p.move);j.role.connect();
+        r.mover.confirm(p.move,this.flock.lastTarget||this.boss.target());j.role.connect();
         if(this.counter>0){
           this.counter=0;
           const enemy=this.flock.lastTarget;
@@ -391,7 +398,7 @@ class LanternWalk {
   }
   step(dt,i){
     const r=this.r,j=r.j,p=j.p,n=this.s;
-    if(!n.started&&p.x<0)n.started=true;
+    if(!n.started&&p.x<0&&!r.wilds.active())n.started=true;
     for(const k of ['chainLife','guard','slow','counter','treat','cool','confetti','stageSong','beat'])this[k]=Math.max(0,this[k]-dt);
     this.focus();this.lion.step(dt);
     const flow=r.freeze?0:this.slow?.34:1;

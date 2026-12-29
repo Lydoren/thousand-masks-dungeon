@@ -7,9 +7,17 @@ window.Climber=(()=>{
   const through=(b,y)=>y>b.y+EPS&&y-H<b.y+b.h-EPS;
   const ease=v=>v*v*(3-2*v);
   const approach=(x,y,v)=>x+Math.max(-v,Math.min(v,y-x));
-  const duration={light:[.208,.233,.292],air:[.21,.218,.26],rise:.30,rush:.264,skill:.4,slam:.228};
+  // 拳、剑、枪、刀、扇、锤各有起手节奏。每套收尾留出看清对手反击的空隙。
+  const tempos=[
+    [.206,.232,.322],[.222,.247,.331],[.229,.258,.343],
+    [.238,.266,.365],[.19,.214,.296],[.274,.302,.407]
+  ];
+  const duration={air:[.21,.218,.26],rise:.30,rush:.264,skill:.4,slam:.228};
   const contact={light:.34,air:.32,rise:.32,rush:.30,skill:.34};
   const windup=.083,recover=.145;
+  const smooth=x=>ease(Math.max(0,Math.min(1,x)));
+  // 位移曲线分两段，出招时蹬地，触敌刹住，收势时后脚跟进。
+  const travel=f=>.43*smooth((f-.04)/.30)+.57*smooth((f-.485)/.47);
 
   return class Climber {
     constructor(p,emit=()=>{}){
@@ -27,13 +35,15 @@ window.Climber=(()=>{
     begin(action,duration=0,move=null){
       const p=this.p;
       p.action=action;p.move=move;p.phase=0;p.hit=false;p.timer=p.duration=duration;
-      this.confirmed=false;
+      this.confirmed=p.recoil=false;
+      p.plant=p.follow=0;
     }
     // 只有确实打中敌人才能借势跃起。每次离地最多两次借力滞空。
-    confirm(move){
+    confirm(move,target=null){
       const p=this.p;
       if(!move||move!==p.move||!p.hit||this.confirmed)return;
-      this.confirmed=true;
+      this.confirmed=p.recoil=true;
+      this.foe=move==='light'?target:null;
       if(move==='rise'){
         p.vy=-464;p.grounded=false;p.coyote=0;
         this.rising=true;this.reach=.19;
@@ -46,14 +56,16 @@ window.Climber=(()=>{
       p.hit=true;
       this.emit(p.action,p,{move:p.move,down:this.down,smash:!!powers.smash});
     }
-    combat(i,k){
+    combat(i,k,powers){
       const p=this.p,air=!p.grounded;
       const dash=p.action==='dash'&&p.timer;
       const plunge=air&&(k.rise||i.down&&(i.hit||k.strike));
       const rush=this.rushTime&&k.strike&&!plunge;
-      // 点按接招可切掉收势；一直按住则完整打完每段。
-      const cancel=p.move&&p.hit&&p.phase>=(this.confirmed?.6:.8);
+      // 命中后点按可以更早变招；按住则前两击顺势相接，最后一击必须收招。
+      const light=p.move==='light',last=light&&p.seq===2;
+      const cancel=p.move&&p.hit&&p.phase>=(this.confirmed?(last?.71:.57):(last?.86:.77));
       const follow=p.move==='rise'&&this.confirmed&&p.phase>=.715;
+      const repeat=light&&!last&&this.confirmed&&p.phase>=(p.seq?.89:.84);
       const go=!p.timer||p.action==='land';
       if(dash&&(!rush||p.phase<.38))return;
       if(!dash&&!go&&!cancel)return;
@@ -62,7 +74,7 @@ window.Climber=(()=>{
       else if(k.rise)move='rise';
       else if(k.skill&&!p.cd)move='skill';
       else if(rush)move='rush';
-      else if(k.strike||i.hit&&(go||follow))move=air?'air':'light';
+      else if(k.strike||i.hit&&(go||follow||repeat))move=air?'air':'light';
       if(!move)return;
       if(dash&&this.flying)p.vy=Math.max(-330,p.vy);
       if(i.x&&!this.commit)p.face=i.x;
@@ -72,9 +84,14 @@ window.Climber=(()=>{
       this.down=!!i.down||move==='slam';
       const chain=move==='light'||move==='air';
       p.seq=chain&&p.chain&&this.combo===move?(p.seq+1)%3:0;
+      if(move!=='light'||!p.chain)this.foe=null;
       p.chain=chain?.58:0;this.combo=move;
       if(move==='slam'){p.vy=0;this.floatTime=0;this.rising=false;}
-      this.begin(move==='skill'?'skill':'strike',chain?duration[move][p.seq]:duration[move],move);
+      const w=p.swingWeapon=p.weapon??powers.weapon??window.journey?.role?.weapon??0;
+      const span=move==='light'?tempos[w][p.seq]:move==='air'?duration.air[p.seq]:duration[move];
+      this.begin(move==='skill'?'skill':'strike',span,move);
+      this.drive=0;
+      this.catchup=0;
     }
     jump(kind){
       const p=this.p;
@@ -185,7 +202,7 @@ window.Climber=(()=>{
           if(!p.hit)p.timer=Math.max(recover,p.timer);
           p.phase=p.hit?1-.39*p.timer/recover:.58*(p.duration-p.timer)/windup;
         }else p.phase=1-p.timer/p.duration;
-      }else p.move=null;
+      }else {p.move=null;p.recoil=false;}
       if(!this.hang(dt,i,k)&&!this.climb(dt,i,k))this.move(dt,i,k,powers);
       this.wasUp=i.up;
       for(const f in k)k[f]=Math.max(0,k[f]-dt);
@@ -218,11 +235,14 @@ window.Climber=(()=>{
         this.flying=!!powers.wings&&!p.grounded;
         p.vy=0;p.dash=.56;p.inv=.24;
         this.begin('dash',.158);this.emit('dash',p);
-      }else this.combat(i,k);
+      }else this.combat(i,k,powers);
       const active=p.timer>0,attacking=active&&p.move;
       const dash=active&&p.action==='dash';
       const slam=attacking==='slam'&&!p.hit;
-      if(attacking&&!p.hit&&!slam&&p.phase>=contact[p.move])this.strike(powers);
+      const strike=attacking&&!p.hit&&!slam&&p.phase>=contact[p.move]-1e-6;
+      // 慢帧也停在刃口真正贴上对手的姿势，过掉的时间保留在计时器中。
+      if(strike)p.phase=contact[p.move];
+      let step;
       if(dash){
         p.vx=p.face*(830-390*p.phase);
         // 斜飞在一帧中点取速，收尾限速，避免慢帧使惯性跳高翻倍。
@@ -232,21 +252,45 @@ window.Climber=(()=>{
         p.vx=approach(p.vx,i.x*74,dt*3800);
         p.vy=p.timer>recover?0:865;
       }else{
-        const speed=attacking&&p.grounded?(attacking==='light'?172:119):224;
         if(attacking==='rush')p.vx=p.face*372*(1-p.phase);
-        else if(attacking==='rise'&&!p.hit)p.vx=p.face*95;
-        else if(!this.commit)p.vx=approach(p.vx,i.x*speed,dt*(p.grounded?3100:1910));
+        else if(attacking==='rise'&&!p.hit){
+          const pos=10*smooth(p.phase/contact.rise);
+          step=p.face*(pos-this.drive);this.drive=pos;p.vx=0;
+        }else if(attacking==='light'&&p.grounded&&!this.commit){
+          const speed=p.swingWeapon===5?133:178;
+          const pos=speed*p.duration*travel(p.phase);
+          step=(pos-this.drive)*i.x;this.drive=pos;
+          // 只有命中活着的对手才略跟上击退。按住前进时在近身处收脚，冲刺仍能穿身。
+          const m=this.foe,gap=m&&(m.x-p.x)*p.face;
+          if(m&&!m.dead&&gap>0&&Math.abs(m.y-(p.y-40))<76){
+            const stride=(p.seq===2?10:5)*smooth((p.phase-.51)/.32);
+            if(!i.x&&p.hit&&this.confirmed&&support){
+              const distance=Math.min(stride-this.catchup,Math.max(0,gap-[59,80,99,77,68,72][p.swingWeapon]));
+              if(over(support,p.x+p.face*distance,0))step=p.face*distance;
+            }else if(i.x===p.face)step=p.face*Math.min(Math.abs(step),Math.max(0,gap-43));
+            this.catchup=stride;
+          }
+          // 保持镜头前视量平稳；步伐只通过下方的碰撞检测位移一次。
+          p.vx=approach(p.vx,i.x*speed,dt*3100);
+        }else if(!this.commit){
+          const speed=attacking&&p.grounded?(p.phase<.54?0:188):224;
+          p.vx=approach(p.vx,i.x*speed,dt*(p.grounded?3400:1910));
+        }
         const gravity=this.floatTime?360:this.rising?1080:p.vy<0?(i.jump||p.vy<-380?1035:1390):1370;
         p.vy=Math.min(610,p.vy+dt*gravity);
       }
 
       let side=0,surface;
-      let x=p.x+p.vx*dt;
+      let x=p.x+(step??p.vx*dt);
       for(const b of this.blocks){
         if(soft(b)||!through(b,p.y))continue;
         const left=b.x-HALF,right=b.x+b.w+HALF;
         if(p.x<=left+EPS&&x>=left){x=left;side=1;surface=b;}
         if(p.x>=right-EPS&&x<=right){x=right;side=-1;surface=b;}
+      }
+      if(attacking==='light'&&p.grounded){
+        if(p.hit)p.follow+=(x-p.x)*p.face;
+        else p.plant+=(x-p.x)*p.face;
       }
       p.x=x;
       if(side){
@@ -260,6 +304,7 @@ window.Climber=(()=>{
           if(!active&&p.vy>0)p.vy=Math.min(p.vy,112);
         }
       }
+      if(strike)this.strike(powers);
       let y=p.y+p.vy*dt,landed=false;
       for(const b of this.blocks){
         if(!over(b,x))continue;

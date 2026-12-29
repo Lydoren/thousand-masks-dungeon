@@ -228,11 +228,11 @@ window.InkDragon=(()=>{
     if(m==='fall')g.globalAlpha=min(1,(1-d.prog)*3);
     g.translate(R(d.x-d.f*d.flash*57),R(d.y-d.flash*64));g.scale(-f,1);g.rotate(tilt);
     if(d.rage||d.flash){
-      g.save();g.globalAlpha=d.flash?.8:.33;blit(g,b.spark,0,0,1.55);g.restore();
+      g.save();g.globalAlpha=d.flash?.48:.33;blit(g,b.spark,0,0,1.55);g.restore();
     }
     blit(g,b.jaw,0,0,1,-gape);blit(g,b.skull);
     blit(g,b.whisker[Math.floor(t*15)%12]);eye(g,-16,-10,d);
-    if(d.flash>.046){g.globalAlpha=.65;blit(g,b.spark,-12,-3,1.18);}
+    if(d.flash>.081){g.globalAlpha=.41;blit(g,b.spark,-12,-3,1.18);}
     g.restore();
   }
   function danger(g,x1,x2,q,t){
@@ -372,6 +372,7 @@ window.InkDragon=(()=>{
       this.mind=new MirrorMind();this.reading='';
       const hp=this.capacity();
       this.rank=this.level;this.previous='';this.station=p.x;this.repeat=0;this.still=0;this.ward=0;
+      this.chain=false;this.anchor=p.x;this.planted=this.ranged=0;
       Object.assign(this,{f,x:lim(p.x-244*f,lo,hi),y:1192,active:true,
         age:0,turn:0,scales:false,rage:false,max:hp,hp,flash:0,orb:null,echo:null});
       this.art=cache[0]??=art(false);
@@ -401,7 +402,7 @@ window.InkDragon=(()=>{
       }
       if(this.rank){
         this.still=abs(p.x-this.station)<66?this.still+1:0;this.station=p.x;
-        if(this.turn>1&&this.still>=2){
+        if(this.turn>1&&(this.still>=2||this.planted>2.8||this.ranged>=3)){
           mode=this.previous==='flood'?'rain':'flood';this.reading='守势';
         }else if(mode===this.previous){
           mode=pattern[this.turn%pattern.length];if(mode===this.previous)mode=mode==='flood'?'wind':'flood';
@@ -410,10 +411,14 @@ window.InkDragon=(()=>{
         this.previous=mode;
       }
       // Back off before committing. The warning never follows the player's movement.
-      this.nextMove=mode;
-      const f=p.x<-400?-1:1;
-      const standby=lim(p.x-f*(mode==='draw'?259:185),lo,hi);
-      this.go('float',(this.rage?.74:.94)*[1,.86,.72][this.rank],standby,mode==='draw'?1116:1092);
+      this.nextMove=mode;this.chain=false;this.ranged=0;
+      const side=p.x< -400?-1:1;
+      const range=mode==='draw'?259:this.reading==='守势'?238:185;
+      const across=lim(p.x+this.f*range,lo,hi);
+      const flank=this.rank&&this.turn%2===0&&abs(across-p.x)>132;
+      const standby=flank?across:lim(p.x-side*range,lo,hi);
+      const flight=(this.rage?.74:.94)*[1,.86,.72][this.rank];
+      this.go('float',max(flight,abs(standby-this.x)/675),standby,mode==='draw'?1116:1092);
     }
     updateMode(){
       const p=this.r.j.p;
@@ -424,7 +429,7 @@ window.InkDragon=(()=>{
           this.f=p.x<this.x?-1:1;
           const m=this.nextMove;
           if(m==='wind'){
-            this.go('wind',(this.rage?.86:1.1)-(this.encore?.09:0)-this.rank*.062,lim(p.x+69*this.f,lo,hi),1145);
+            this.go('wind',this.chain?.73:(this.rage?.86:1.1)-(this.encore?.09:0)-this.rank*.062,lim(p.x+69*this.f,lo,hi),1145);
           }else if(m==='flood'){
             this.twins=this.rank===2&&this.rage;
             this.bank=this.x+this.f*12;this.stop=this.f>0?-3:-818;
@@ -434,7 +439,7 @@ window.InkDragon=(()=>{
             this.release=warning/time;this.spent=0;this.surge=false;
             this.go('flood',time);
           }else if(m==='rain'){
-            const offsets=this.rage?[-95,0,95]:[0];
+            const offsets=this.reading==='守势'?[0,108*this.f,-108*this.f]:this.rage?[-95,0,95]:[0];
             this.marks=offsets.map(dx=>lim(p.x+dx,-765,-50));
             this.go(m,1.68-.17*this.rank);this.spent=0;
           }else this.go(m,1.03);
@@ -445,8 +450,26 @@ window.InkDragon=(()=>{
           sound.play('dash');break;
         case 'flood':case 'rain':case 'rush':case 'cast':{
           this.echo=this.orb=null;
+          // A missed charge can turn once. The second wind-up faces the new
+          // target before the cue and never homes once the cue has appeared.
+          if(this.mode==='rush'&&!this.chain&&this.rank===2&&(this.rage||this.planted>1.55)&&abs(this.x-p.x)>26){
+            this.chain=true;
+            if(abs(this.x-p.x)<126){
+              // Coil clear of the corner before showing the returning charge.
+              const wing=lim(p.x+(p.x< -400?195:-195),lo,hi);
+              this.nextMove='wind';this.go('float',.55,wing,1085);
+            }else{
+              this.f=Math.sign(p.x-this.x);
+              this.go('wind',.73,lim(p.x+this.f*78,lo,hi),1145);
+              this.r.ripple(this.x,this.y,gold,59);sound.play('warn');
+            }
+            break;
+          }
           const u=lim(p.x-this.f*69,lo,hi);
-          const x=this.mode==='rain'||this.mode==='flood'?this.x+lim(u-this.x,-148,148):this.x;
+          const settle=this.mode==='rain'||this.mode==='flood';
+          const retreat=this.rank&&(this.mode==='rush'||settle&&this.rank===2)&&this.planted>1.6;
+          const x=retreat?lim(p.x+(p.x< -400?181:-181),lo,hi):
+            settle?this.x+lim(u-this.x,-148,148):this.x;
           this.go('rest',(this.rage?1.68:2.02)*[1,.73,.61][this.rank],x,1140);break;
         }
         case 'draw':{
@@ -465,15 +488,39 @@ window.InkDragon=(()=>{
           this.active=false;this.r.dragonWin();break;
       }
     }
-    damage(n){
+    flank(p){
+      // Passing the hero on a rush does not count as the hero circling the head.
+      return (p.x-this.x)*this.f< -23&&abs(p.x-this.station)>56;
+    }
+    damage(n,move='return',source,face=-this.f){
       if(!this.hp||!this.active)return;
       const r=this.r,j=r.j;
       const a=this.x+this.f*24;
+      const rear=this.flank(j.p)&&move!=='assist';
+      const reply=move==='return'||r.night?.counter>0;
+      const ready=this.mode==='rest',ward=this.scales;
+      if(source){
+        this.ranged++;
+        if(this.rank&&!reply&&!rear&&!ready){
+          const hard=ward||this.ranged>2||this.planted>1.7;
+          n=max(1,R(n*(hard?.24:.65)));
+          if(hard&&!this.flash)r.ripple(a,this.y,gold,36);
+        }
+      }
+      if(ward&&(reply||rear||source&&(!this.rank||ready))){
+        this.scales=false;r.ripple(a,this.y,gold,82);
+        r.night?.flash?.(this.x,this.y-48,'破鳞',gold);
+      }
+      if(this.rank&&rear&&!reply)n=R(n*1.33);
+      if(r.night?.counter>0||rear)this.ranged=this.planted=0;
       this.hp=max(0,this.hp-n);this.flash=.106;
-      j.shake=max(j.shake,n>=32?3.2:1.35);
-      r.freeze=max(r.freeze,n>=32?.051:.025);
-      j.burst(a,this.y,this.rage?gold:turq,n>=32?14:7);
-      j.effect('number',a,this.y-30,.52,{damage:n});
+      if(r.impact)r.impact.hit(a,this.y,n,face,move,!this.hp);
+      else{
+        j.shake=max(j.shake,n>=32?3.2:1.35);
+        r.freeze=max(r.freeze,n>=32?.051:.025);
+        j.burst(a,this.y,this.rage?gold:turq,n>=32?14:7);
+      }
+      j.effect('number',a+this.f*22,this.y-48,.52,{damage:n});
       sound.play(n>=32?'heavy':'hit');
       if(!this.hp){
         this.echo=this.orb=null;this.go('fall',.82,this.x,1170);
@@ -483,6 +530,7 @@ window.InkDragon=(()=>{
     hit(p,skill){
       if(!this.active||!this.hp)return false;
       const role=p===this.r.j.p?this.r.j.role:null;
+      const move=skill?'skill':p.move||(p===this.r.j.p?'light':'assist');
       const wide=p.move==='rise'||p.move==='slam';
       const reach=(skill?200:p.move==='rush'?139:wide?118:97)+(role?.reach?.(p,skill)||0);
       for(const o of [this.orb,this.echo]){
@@ -497,11 +545,12 @@ window.InkDragon=(()=>{
       // In an encore the red dragon's scales also turn away frontal jabs.
       const edge=p.move==='rush'||p.move==='rise'||p.move==='slam';
       const check=this.mode==='wind'&&this.prog>=.36&&edge;
+      const riposte=this.r.night?.counter>0||this.flank(p)&&p===this.r.j.p;
       const single=!skill&&!edge&&p.move!=='air';
       if(p===this.r.j.p)this.repeat=single?this.repeat+1:0;
-      if(this.scales&&!edge&&!skill&&(single||!this.rank)){
+      if(this.scales&&!riposte&&!edge&&!skill&&(single||!this.rank)){
         if(!this.flash){this.flash=.11;this.r.ripple(this.x,this.y,gold,28);sound.play('wood');}
-        if(this.rank)this.damage(max(1,R(3*(role?.power?.(p,skill)??1))));
+        if(this.rank)this.damage(max(1,R(3*(role?.power?.(p,skill)??1))),move,null,p.face);
         return false;
       }
       if(this.scales||check){
@@ -510,12 +559,12 @@ window.InkDragon=(()=>{
         this.r.night?.flash(this.x,this.y-60,check?'截龙 · 破势':'破鳞',gold);
         this.r.flash=.12;
       }
-      if(check)this.go('rest',1.85,this.x,1141);
+      if(check||riposte&&this.mode==='wind')this.go('rest',1.85,this.x,1141);
       const raw=check?73:skill?44:({slam:46,rush:34,rise:29,air:24})[p.move]||[16,20,31][p.seq||0];
       const stale=this.rank&&single&&this.repeat>4;
       const factor=stale?(this.rank===2?.26:.44):1;
       const opening=this.mode==='rest'?1.28:this.mode==='roar'?.5:1;
-      this.damage(max(1,R(raw*opening*factor*(role?.power?.(p,skill)??1))));
+      this.damage(max(1,R(raw*opening*factor*(role?.power?.(p,skill)??1))),move,null,p.face);
       return true;
     }
     step(dt){
@@ -527,10 +576,13 @@ window.InkDragon=(()=>{
         if(!this.rank&&!this.encore)this.scales=false;
       }
       this.age+=dt;this.flash=max(0,this.flash-dt);
+      if(abs(p.x-this.anchor)>67||r.night?.counter>0){this.anchor=p.x;this.planted=0;}
+      else this.planted+=dt;
       if(this.scales&&this.rank&&(this.ward-=dt)<=0)this.scales=false;
       if(!this.rage&&this.hp>0&&this.hp<=this.max*.52){
         this.rage=true;this.scales=this.encore||this.rank>0;this.ward=4.75;this.art=cache[1]??=art(true);this.turn=0;this.echo=this.orb=null;
-        this.go('roar',1.14,this.x,1073);
+        const wing=this.rank?lim(p.x+(p.x< -400?225:-225),lo,hi):this.x;
+        this.go('roar',1.14,wing,1073);
         r.ripple(this.x,this.y,red,124);sound.play('boss');
       }
       const q=this.prog=min(1,this.prog+dt/this.duration),m=this.mode,t=this.age,f=this.f;
@@ -574,8 +626,7 @@ window.InkDragon=(()=>{
           o.x+=(o.back?Math.sign(this.x-o.x)*508:253*o.f)*dt;
           if(o.back&&abs(o.x-this.x)<35){
             this[key]=null;r.ripple(this.x,this.y,gold,100);this.returned++;
-            if(this.scales)this.r.ripple(this.x,this.y,gold,48);
-            else this.damage(this.encore?64:92);
+            this.damage(this.encore?64:92,'return',null,-o.f);
           }else if(o.x<-808||o.x>0)this[key]=null;
           else if(!o.back&&abs(o.x-p.x)<24&&abs(o.y-p.y+39)<47){
             this[key]=null;r.hurt(15,o.x,o.y);r.ripple(o.x,o.y,red,51);
@@ -627,13 +678,13 @@ window.InkDragon=(()=>{
       if(!this.active)return;
       const m=this.mode,c=this.rage?'#ff7353':turq;
       const counter=this.encore||this.rank===2?'双珠 · 迎面连续出拳':'出拳打回墨珠';
-      const tip=({enter:this.encore?'返场 · 留意双珠':'靠近龙首连击',float:'看清起势',wind:'冲撞 · 跳起或闪身',rush:'跃过龙首',
+      const tip=({enter:this.encore?'返场 · 留意双珠':'靠近龙首连击',float:'看清起势',wind:this.chain?'回身冲撞 · 闪身':'冲撞 · 跳起或闪身',rush:'跃过龙首',
         flood:this.twins?'双潮 · 连跳或闪身':'墨潮 · 跳过白浪',rest:this.rank&&this.repeat>4?'换招 · 挑空或面技':'破绽 · 近身连击',rain:'落墨 · 离开红线',roar:'墨龙化赤 · 留意墨珠',
         draw:counter,cast:(!this.orb||this.orb.back)&&(!this.echo||this.echo.back)?'反击成功':counter,fall:'墨散龙归'})[m];
       s.tag(this.scales?'金鳞护身':this.rage?'赤影墨龙':'戏台墨龙',173,63,71,c,14);
       s.rect(215,56,146,14,black);s.rect(217,58,142,10,'#7a3932');s.rect(218,59,140,8,'#281329');
       s.rect(218,59,140*this.hp/this.max,8,c);s.rect(218,59,140*this.hp/this.max,2,white);
-      const lead=this.scales&&!['flood','rush','rain','cast','draw','wind'].includes(m)?'金鳞 · 挑空或面技':m==='wind'&&this.prog>.36?'此刻突刺可截龙':this.reading&&m==='float'?'看破'+this.reading+' · '+({rain:'落墨',wind:'冲撞',draw:'墨珠',flood:'墨潮'})[this.nextMove]:tip;
+      const lead=this.scales&&!['flood','rush','rain','cast','draw','wind'].includes(m)?'金鳞 · 挑空或面技':m==='wind'&&this.prog>.36?'突刺或挑空可截龙':this.reading&&m==='float'?'看破'+this.reading+' · '+({rain:'落墨',wind:'冲撞',draw:'墨珠',flood:'墨潮'})[this.nextMove]:tip;
       s.tag(lead,441,63,146,['wind','rain','cast','draw','flood'].includes(m)?gold:white,13);
     }
   };
