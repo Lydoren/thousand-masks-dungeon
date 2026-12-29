@@ -6,7 +6,7 @@
   let rotated=false,mobile=matchMedia('(pointer:coarse)').matches,ready=false;
   let journey,craft,talk,perfect,book,chimes,muted=false;
   const keys={KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',KeyS:'down',ArrowDown:'down',
-    ArrowUp:'jump',KeyW:'jump',Space:'jump',KeyJ:'strike',KeyK:'dash',ShiftLeft:'dash',KeyL:'skill'};
+    ArrowUp:'jump',KeyW:'jump',Space:'jump',KeyJ:'strike',KeyK:'dash',ShiftLeft:'dash',KeyL:'skill',KeyU:'rise'};
   const held=new Map(),input={};
   const side=document.getElementById("side"),slot=document.getElementById('slot'),firstLine=guide.textContent;
   const choose=['KeyF','Space','Enter','KeyJ'];
@@ -39,7 +39,7 @@
   function press(id,key){
     if(!key||held.get(id)===key)return;
     held.set(id,key);sync();
-    if(['jump','strike','skill','dash'].includes(key))journey.press(key);
+    if(['jump','strike','skill','dash','rise'].includes(key))journey.press(key);
   }
   function music(){
     if(document.hidden||['pause','defeat'].includes(ui.state))sound.scene('pause');
@@ -63,8 +63,8 @@
         side.textContent=journey.z===RUINS?'逛百工镇':'续游'+places[journey.z];
         slot.hidden=!journey.saved||!(moved||other);
         guide.textContent=!journey.saved?'浏览器未开启存档 · 本次进度临时保留':moved?
-          '存档 '+journey.slot+'　秘境匠印 '+(d.ruins?.seals.length||0)+'/3　工坊 '+d.fixed.length+'/3':firstLine;
-        slot.textContent=other?'切换到存档 '+(3-journey.slot):'另开旅程 · 保留原存档';
+          d.ruins?.night?.old&&!d.ruins.night.started?'新夜市已开 · 旧址可从路线图返回':'存档 '+journey.slot+'　影偶 '+(d.ruins?.night?.cuts.length||0)+'/3　工坊 '+d.fixed.length+'/3':firstLine;
+        slot.textContent=other?'切换到存档 '+(3-journey.slot):'另开存档';
       }
       main.ariaLabel=final?'再入地宫':'进入地宫';
     }
@@ -142,7 +142,7 @@
     const k=e.code,s=ui.state;
     if(e.altKey||e.ctrlKey||e.metaKey||!ready)return;
     if((e.target===slot||e.target===side)&&(k==='Space'||k==='Enter'))return;
-    if(!(s==='play'&&journey.ruins&&k==='Tab')&&!keys[k]&&!['KeyF','KeyR','KeyM','KeyB','KeyC','KeyQ','KeyP','Escape','Enter'].includes(k)&&!/^Digit[1-7]$/.test(k))return;
+    if(!(s==='play'&&journey.ruins&&['KeyE','Tab','KeyH'].includes(k))&&!keys[k]&&!['KeyF','KeyR','KeyM','KeyB','KeyC','KeyQ','KeyP','Escape','Enter'].includes(k)&&!/^Digit[1-7]$/.test(k))return;
     e.preventDefault();
     if(e.repeat)return;
     if(s==='title'||s==='final'){if(choose.includes(k))start();return;}
@@ -150,11 +150,14 @@
       const r=journey.ruins;
       if(r&&(k==='Tab'||r.chart&&k==='Escape')){r.chart=!r.chart;clear();}
       else if(r?.chart&&k!=='KeyP'&&k!=='KeyM')return;
+      else if(r&&k==='KeyE')r.night.hook();
+      else if(r&&(k==='KeyH'||k==='KeyC'))r.night.pet();
       else if(r&&k==='KeyR')r.hint();
       else if(k==='KeyM')setState('atlas');
       else if(k==='KeyP'||k==='Escape')setState('pause');
       else if(k==='KeyB')setState('book');
       else if(k==='KeyR')journey.river?journey.river.race():journey.askKite();
+      else if(k==='KeyQ'&&r)r.night.swap();
       else if(k==='KeyQ'&&!journey.river)journey.changeMask();
       else if(k==='KeyC'&&!journey.river&&!r){
         if(journey.streets.cat)journey.streets.pet();
@@ -200,6 +203,7 @@
         if(y<47&&x>=511)setState('atlas');
         else if(y<47&&x>=433){j.ruins.chart=!j.ruins.chart;clear();}
         else if(y<47&&x>=369&&!j.ruins.chart)j.ruins.hint();
+        else if(y<51&&x<58&&!j.ruins.chart)j.ruins.night.swap();
         else {
           const k=j.ruins.tap(x,y,mobile);
           if(k)press(e.pointerId,k);
@@ -342,7 +346,7 @@
     try{muted=localStorage.getItem('masks.pixel.muted')==='true';}catch{}
     painter.muted=muted;if(muted)sound.setMuted(true);
     images.opening={src:art.src};
-    await Promise.all([...maps,'wheel','forge','skyloom','portrait','atlas','masks','final','portraits','chimes','book'].map(name=>{
+    await Promise.all([...maps,'under','coral','crown','market','stage','pool','wheel','forge','skyloom','portrait','atlas','masks','final','portraits','chimes','book'].map(name=>{
       const img=images[name]=new Image();img.src='assets/'+name+'.webp';return img.decode();
     }));
     let current=1;

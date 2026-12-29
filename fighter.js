@@ -230,6 +230,7 @@ window.drawFighter = (() => {
   // 关键点依次为髋、领口、两拳、两踝，原点在双脚之间，向上为正。
   const ready=[0,37,4,57,-24,33,31,42,-31,5,29,5];
   const crouch=[-2,28,10,45,-27,34,22,22,-35,5,25,5];
+  const airborne=[0,38,5,58,-28,61,35,64,-22,15,17,34];
   const poses={
     run:[
       [0,34,13,53,37,52,-24,45,24,5,-29,18],
@@ -252,6 +253,39 @@ window.drawFighter = (() => {
        [.34,[12,41,-3,56,-34,56,19,42,-8,5,58,58]],[.51,[10,40,-4,56,-29,54,15,43,-7,5,57,53]],
        [.75,[4,34,1,55,-24,40,24,53,-18,5,26,19]],[1,ready]]
     ],
+    // 蹬地、送胯、挑拳。左膝跟拳，挥空时落回原地。
+    rise:[[0,ready],[.18,[-6,24,6,39,-24,30,16,10,-31,5,22,5]],
+      [.26,[1,29,15,45,-20,31,42,21,-32,5,27,5]],
+      [.32,[6,41,12,62,-18,36,43,78,-21,7,21,12]],
+      [.45,[5,47,4,70,-21,44,25,100,-12,6,21,35]],
+      [.63,[3,46,0,69,-25,50,19,97,-10,6,20,34]],
+      [.82,[1,38,4,59,-25,41,29,72,-22,8,21,21]],[1,ready]],
+    air:[
+      [[0,airborne],[.15,[-4,39,2,60,-32,47,22,49,-21,12,16,30]],
+       [.32,[4,39,20,55,4,38,60,55,-32,22,13,22]],
+       [.48,[5,38,22,53,5,39,61,52,-34,24,12,20]],
+       [.75,[3,39,9,59,-17,39,38,55,-25,13,17,29]],[1,airborne]],
+      [[0,airborne],[.15,[-2,40,-5,61,-31,78,28,55,-7,18,27,29]],
+       [.25,[0,42,8,62,24,83,14,31,-18,12,26,24]],
+       [.32,[2,38,20,51,51,39,26,26,-33,19,14,19]],
+       [.49,[4,37,22,48,48,25,24,24,-33,26,7,15]],
+       [.78,[2,38,12,56,12,27,34,42,-23,16,12,26]],[1,airborne]],
+      [[0,airborne],[.15,[2,40,-6,59,-20,39,24,58,-14,24,21,33]],
+       [.32,[10,40,-9,53,-44,48,19,34,-8,14,56,51]],
+       [.51,[11,38,-10,51,-45,55,20,36,-7,18,58,42]],
+       [.76,[5,37,-4,56,-37,60,28,55,-20,14,33,24]],[1,airborne]]
+    ],
+    // 蓄力时蜷膝，下降时双拳合击。落地后再播放最后的回弹。
+    slam:[[0,airborne],[.22,[-3,35,-4,55,-20,83,15,83,-21,24,17,26]],
+      [.41,[-4,41,10,56,36,47,42,49,-26,20,14,27]],
+      [.55,[-4,42,12,53,22,18,29,21,-30,24,14,19]],
+      [.61,[-3,23,15,34,25,5,33,6,-39,5,13,5]],
+      [.71,[-4,22,15,32,24,5,32,6,-39,5,13,5]],
+      [.84,[-2,27,12,44,5,17,31,27,-35,5,21,5]],[1,ready]],
+    rush:[[0,crouch],[.16,[-3,26,15,39,-21,35,33,43,-38,8,19,5]],
+      [.30,[8,30,30,42,62,39,22,24,-31,9,34,5]],
+      [.50,[10,28,32,39,65,36,24,23,-28,10,35,5]],
+      [.71,[7,28,23,43,43,30,32,26,-31,6,34,5]],[1,ready]],
     skill:[[0,ready],[.14,[-3,32,0,51,11,52,15,51,-30,5,29,5]],
       [.35,[0,38,6,58,-30,74,39,71,-28,5,28,5]],[.6,[0,37,5,57,-29,70,40,66,-29,5,28,5]],[1,ready]],
     dash:[[0,crouch],[.27,[2,24,23,38,-20,36,44,26,-36,11,18,5]],
@@ -266,7 +300,7 @@ window.drawFighter = (() => {
     fall:[[0,[0,38,5,58,-28,61,35,64,-22,15,17,34]],[1,[0,36,4,55,-30,74,32,66,-24,6,22,6]]],
     land:[[0,crouch],[.3,[-1,24,15,39,-25,36,20,8,-36,5,21,5]],[1,ready]]
   };
-  function pose(action,phase,seq,t) {
+  function pose(action,phase,seq,t,move) {
     if(action==='crouch')return crouch;
     if(action==='push'){
       const f=phase*2,k=f%1,left=f<1,r=sin(k*PI);
@@ -301,7 +335,17 @@ window.drawFighter = (() => {
       const w=sin(phase*2*PI),k=cos(phase*2*PI);
       return [w*2,36+k*1.4,7+w*6,55+k*2,18+w*10,46-k*3,17+w*18,25-k*3,-19,5,18,5];
     }
-    const track=action==='strike'?poses.strike[seq]:poses[action];
+    if(action==='swim'){
+      const w=sin(phase*2*PI),k=cos(phase*2*PI);
+      return [-8,34+w*2,15,43+w*3,16+32*w,33-18*k+4*w,21-32*w,38+20*k-4*w,
+        -49+2*k,29+13*w,-42-2*k,27-13*w];
+    }
+    let track=poses[action];
+    if(action==='strike'){
+      if(move==='air')track=poses.air[seq];
+      else if(move==='rise'||move==='slam'||move==='rush')track=poses[move];
+      else track=poses.strike[seq];
+    }
     if(!track) {
       const p=ready.slice(),b=sin(t*4);
       p[1]+=b;p[3]+=b*1.7;p[5]+=sin(t*4+.54)*2;p[7]+=b*2;
@@ -311,18 +355,18 @@ window.drawFighter = (() => {
     const [a,P]=track[i-1],[b,Q]=track[i],k=(phase-a)/(b-a),v=k*k*(3-2*k);
     return P.map((x,j)=>x+(Q[j]-x)*v);
   }
-  // Carry the last silhouette into a new motion for a few frames.
+  // 连段切招时也从上一帧的四肢位置接续，出拳前完成过渡。
   const last=new WeakMap();
   function transition(p,t,points){
     if(p.vx===undefined)return points;
     let v=last.get(p);
-    if(!v)v={action:p.action,points};
-    if(v.action!==p.action){
-      v.from=v.points;v.action=p.action;v.start=t;
+    if(!v)v={action:p.action,move:p.move,seq:p.seq,points};
+    if(v.action!==p.action||p.action==='strike'&&(v.move!==p.move||v.seq!==p.seq)){
+      v.from=v.points;v.action=p.action;v.move=p.move;v.seq=p.seq;v.start=t;
       v.duration=['strike','dash','jump','hang','vault'].includes(p.action)?.042:.085;
     }
     if(v.from){
-      const w=Math.min(1,(t-v.start+1/120)/v.duration);
+      const w=t<v.start?1:Math.min(1,(t-v.start+1/120)/v.duration);
       points=points.map((x,i)=>v.from[i]+(x-v.from[i])*w*(2-w));
       if(w===1)v.from=null;
     }
@@ -331,17 +375,19 @@ window.drawFighter = (() => {
   }
   return function drawFighter(ctx,p,time=0,mask=-1) {
     const action=p.action,phase=Math.min(1,Math.max(0,p.phase||0)),seq=p.seq%3||0;
-    const [x,y,u,v,hx,hy,jx,jy,ax,ay,bx,by]=transition(p,time,pose(action,phase,seq,time));
+    const [x,y,u,v,hx,hy,jx,jy,ax,ay,bx,by]=transition(p,time,pose(action,phase,seq,time,p.move));
     const w=action==='run'||action==='dash'?1:action==='strike'||action==='vault'?sin(phase*PI):
-      action==='slide'?.62:action==='climb'||action==='push'?.16:0;
+      action==='swim'?.75:action==='slide'?.62:action==='climb'||action==='push'?.16:0;
     const climb=action==='climb';
+    const swim=action==='swim';
     const kick=action==='strike'&&seq===2;
     const center=u+(u-x)*.26, shoulder=u-6;
     pixels.fill(0);
     leg(x-4,y,ax,ay,climb?-.68:1,true,climb?.08:Math.min(.54,(ay-5)*.12));
-    if(!kick)leg(x+5,y,bx,by,climb?.68:1,false,climb?-.08:-Math.min(.7,(by-5)*.135));
+    if(!kick&&!swim)leg(x+5,y,bx,by,climb?.68:1,false,climb?-.08:-Math.min(.7,(by-5)*.135));
     coat(x,y,time,w);
     if(kick)leg(x+5,y,bx,by,1,false,by>14?.31:0);
+    if(swim)leg(x+5,y,bx,by,1,false,-2.3);
     arm(u+6,v-4,jx,jy,false);
     bone(x,y,u,v-2,9,11,10,11,13,14);
     poly(12,x-5,y+2,u-8,v-3,u+5,v-1,x+5,y+4);

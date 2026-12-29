@@ -7,6 +7,9 @@ window.Climber=(()=>{
   const through=(b,y)=>y>b.y+EPS&&y-H<b.y+b.h-EPS;
   const ease=v=>v*v*(3-2*v);
   const approach=(x,y,v)=>x+Math.max(-v,Math.min(v,y-x));
+  const duration={light:[.208,.233,.292],air:[.21,.218,.26],rise:.30,rush:.264,skill:.4,slam:.228};
+  const contact={light:.34,air:.32,rise:.32,rush:.30,skill:.34};
+  const windup=.083,recover=.145;
 
   return class Climber {
     constructor(p,emit=()=>{}){
@@ -14,16 +17,68 @@ window.Climber=(()=>{
       this.ladder=null;this.edge=null;
       this.wall=0;this.kicked=0;this.wallTime=0;
       this.reach=0;this.commit=0;this.airDash=false;this.stride=0;
+      this.rushTime=this.floatTime=this.airHits=0;
+      this.rising=this.confirmed=this.flying=false;
+      this.combo=null;
       this.dropY=-Infinity;
-      Object.assign(p,{vx:0,vy:0,walk:0,phase:0,timer:0,action:'idle',hit:false,
+      Object.assign(p,{vx:0,vy:0,walk:0,phase:0,timer:0,action:'idle',move:null,hit:false,
         coyote:0,dash:0,cd:0,drop:0,chain:0,extra:0,seq:0,inv:p.inv||0,face:p.face||1});
     }
-    begin(action,duration=0){
+    begin(action,duration=0,move=null){
       const p=this.p;
-      p.action=action;p.phase=0;p.hit=false;p.timer=p.duration=duration;
+      p.action=action;p.move=move;p.phase=0;p.hit=false;p.timer=p.duration=duration;
+      this.confirmed=false;
+    }
+    // 只有确实打中敌人才能借势跃起。每次离地最多两次借力滞空。
+    confirm(move){
+      const p=this.p;
+      if(!move||move!==p.move||!p.hit||this.confirmed)return;
+      this.confirmed=true;
+      if(move==='rise'){
+        p.vy=-464;p.grounded=false;p.coyote=0;
+        this.rising=true;this.reach=.19;
+      }else if(move==='air'&&!p.grounded&&this.airHits<2){
+        this.airHits++;this.floatTime=.13;this.rising=false;p.vy=-56;
+      }
+    }
+    strike(powers){
+      const p=this.p;
+      p.hit=true;
+      this.emit(p.action,p,{move:p.move,down:this.down,smash:!!powers.smash});
+    }
+    combat(i,k){
+      const p=this.p,air=!p.grounded;
+      const dash=p.action==='dash'&&p.timer;
+      const plunge=air&&(k.rise||i.down&&(i.hit||k.strike));
+      const rush=this.rushTime&&k.strike&&!plunge;
+      // 点按接招可切掉收势；一直按住则完整打完每段。
+      const cancel=p.move&&p.hit&&p.phase>=(this.confirmed?.6:.8);
+      const follow=p.move==='rise'&&this.confirmed&&p.phase>=.715;
+      const go=!p.timer||p.action==='land';
+      if(dash&&(!rush||p.phase<.38))return;
+      if(!dash&&!go&&!cancel)return;
+      let move;
+      if(plunge)move='slam';
+      else if(k.rise)move='rise';
+      else if(k.skill&&!p.cd)move='skill';
+      else if(rush)move='rush';
+      else if(k.strike||i.hit&&(go||follow))move=air?'air':'light';
+      if(!move)return;
+      if(dash&&this.flying)p.vy=Math.max(-330,p.vy);
+      if(i.x&&!this.commit)p.face=i.x;
+      if(move==='skill'){k.skill=0;p.cd=1.2;}
+      else {k.strike=0;k.rise=0;}
+      this.rushTime=0;
+      this.down=!!i.down||move==='slam';
+      const chain=move==='light'||move==='air';
+      p.seq=chain&&p.chain&&this.combo===move?(p.seq+1)%3:0;
+      p.chain=chain?.58:0;this.combo=move;
+      if(move==='slam'){p.vy=0;this.floatTime=0;this.rising=false;}
+      this.begin(move==='skill'?'skill':'strike',chain?duration[move][p.seq]:duration[move],move);
     }
     jump(kind){
       const p=this.p;
+      this.floatTime=this.rushTime=0;this.rising=false;
       p.grounded=false;p.coyote=0;p.drop=0;
       p.vy=kind==='double'?-476:-506;
       if(kind==='double')p.extra=0;
@@ -40,7 +95,8 @@ window.Climber=(()=>{
     // 横木每 16 像素一根。以路程驱动动作，倒爬时手脚会循原轨迹回落。
     climb(dt,i,k){
       const p=this.p,dir=Number(!!i.down)-Number(!!i.up);
-      if(!this.ladder&&dir&&!this.reach&&(!p.timer||p.action==='land')&&!p.drop){
+      if(!this.ladder&&dir&&!this.reach&&(!p.timer||p.action==='land')&&!p.drop&&
+        !(i.hit||k.strike||k.rise||k.skill||k.dash)){
         const l=this.ladders.find(l=>Math.abs(l.x-p.x)<35&&
           p.y>=l.y-(dir>0?4:-1)&&p.y<=l.y+l.h+(dir<0?4:-1)&&this.free(l.x,p.y));
         if(l){
@@ -53,7 +109,7 @@ window.Climber=(()=>{
       const l=this.ladder;
       if(!l)return false;
       const leap=k.jump&&(!i.up||this.wasUp);
-      if(leap||k.dash||i.hit||k.strike||k.skill||(!dir&&i.x)){
+      if(leap||k.dash||i.hit||k.strike||k.skill||k.rise||(!dir&&i.x)){
         this.ladder=null;this.reach=.19;
         if(i.x)p.face=i.x;
         if(leap){k.jump=0;this.jump('jump');}
@@ -121,6 +177,15 @@ window.Climber=(()=>{
       this.wallTime=Math.max(0,this.wallTime-dt);
       this.reach=Math.max(0,this.reach-dt);
       this.commit=Math.max(0,this.commit-dt);
+      this.rushTime=Math.max(0,this.rushTime-dt);
+      this.floatTime=Math.max(0,this.floatTime-dt);
+      if(p.action==='dash'&&this.flying&&!p.timer)p.vy=Math.max(-330,p.vy);
+      if(p.timer){
+        if(p.move==='slam'){
+          if(!p.hit)p.timer=Math.max(recover,p.timer);
+          p.phase=p.hit?1-.39*p.timer/recover:.58*(p.duration-p.timer)/windup;
+        }else p.phase=1-p.timer/p.duration;
+      }else p.move=null;
       if(!this.hang(dt,i,k)&&!this.climb(dt,i,k))this.move(dt,i,k,powers);
       this.wasUp=i.up;
       for(const f in k)k[f]=Math.max(0,k[f]-dt);
@@ -134,6 +199,7 @@ window.Climber=(()=>{
           p.x+=support.dx||0;p.y=support.y;
           p.extra=this.double;p.coyote=.11;
           this.kicked=0;this.airDash=false;this.wallTime=0;
+          this.airHits=this.floatTime=0;this.rising=false;
         }else p.grounded=false;
       }
       if(k.jump&&!(p.action==='dash'&&p.timer)){
@@ -148,27 +214,29 @@ window.Climber=(()=>{
       if(k.dash&&!p.dash&&!this.airDash){
         k.dash=0;this.commit=0;this.airDash=true;
         if(i.x)p.face=i.x;
+        this.rushTime=.29;this.floatTime=0;this.rising=false;
+        this.flying=!!powers.wings&&!p.grounded;
         p.vy=0;p.dash=.56;p.inv=.24;
         this.begin('dash',.158);this.emit('dash',p);
-      }else if(!p.timer&&k.skill&&!p.cd){
-        k.skill=0;p.cd=1.2;this.down=!!i.down;this.begin('skill',.4);
-      }else if(!p.timer&&(k.strike||i.hit)){
-        k.strike=0;p.seq=p.chain?(p.seq+1)%3:0;p.chain=.58;
-        this.down=!!i.down;
-        this.begin('strike',[.216,.245,.295][p.seq]);
-      }
-      const active=p.timer>0,attacking=active&&(p.action==='strike'||p.action==='skill');
+      }else this.combat(i,k);
+      const active=p.timer>0,attacking=active&&p.move;
       const dash=active&&p.action==='dash';
-      if(active)p.phase=1-p.timer/p.duration;
-      if(attacking&&!p.hit&&p.phase>=.34){
-        p.hit=true;this.emit(p.action,p,{down:this.down,smash:!!powers.smash});
-      }
+      const slam=attacking==='slam'&&!p.hit;
+      if(attacking&&!p.hit&&!slam&&p.phase>=contact[p.move])this.strike(powers);
       if(dash){
-        p.vx=p.face*(830-390*p.phase);p.vy=0;
+        p.vx=p.face*(830-390*p.phase);
+        // 斜飞在一帧中点取速，收尾限速，避免慢帧使惯性跳高翻倍。
+        const mid=Math.min(1,p.phase+dt*.5/p.duration);
+        p.vy=this.flying?-1380+1050*mid:0;
+      }else if(slam){
+        p.vx=approach(p.vx,i.x*74,dt*3800);
+        p.vy=p.timer>recover?0:865;
       }else{
-        const speed=attacking&&p.grounded?119:224;
-        if(!this.commit)p.vx=approach(p.vx,i.x*speed,dt*(p.grounded?3100:1910));
-        const gravity=p.vy<0?(i.jump||p.vy<-380?1035:1390):1370;
+        const speed=attacking&&p.grounded?(attacking==='light'?172:119):224;
+        if(attacking==='rush')p.vx=p.face*372*(1-p.phase);
+        else if(attacking==='rise'&&!p.hit)p.vx=p.face*95;
+        else if(!this.commit)p.vx=approach(p.vx,i.x*speed,dt*(p.grounded?3100:1910));
+        const gravity=this.floatTime?360:this.rising?1080:p.vy<0?(i.jump||p.vy<-380?1035:1390):1370;
         p.vy=Math.min(610,p.vy+dt*gravity);
       }
 
@@ -199,11 +267,15 @@ window.Climber=(()=>{
         if(soft(b)&&p.drop&&Math.abs(b.y-this.dropY)<26)continue;
         if(p.y<=b.y-dy+EPS&&y>=b.y){y=b.y;landed=true;}
         else if(!soft(b)&&p.y-H>=b.y+b.h-dy-EPS&&y-H<b.y+b.h){
-          y=b.y+b.h+H;p.vy=Math.max(0,p.vy);
+          y=b.y+b.h+H;p.vy=Math.max(0,p.vy);this.flying=false;
         }
       }
       p.y=y;
       if(landed){
+        if(slam){
+          p.timer=recover;p.phase=.61;p.grounded=true;
+          this.strike(powers);
+        }
         if(!p.grounded&&p.vy>202){
           this.emit('land',p,p.vy);
           if(!p.timer&&!i.x)this.begin('land',.105);

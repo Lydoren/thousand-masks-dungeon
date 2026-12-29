@@ -450,6 +450,26 @@ window.drawMonster = (() => {
     // Copy only the active part of the scratch canvas for smaller sprites.
     const row=width-2*margin, rows=height-top;
     surface.putImageData(image,0,0,margin,top,row,rows);
+    // 挑飞时以躯干中心为轴仰倒，下落时逐渐收回。
+    const airborne=!big&&a==='hurt'&&m.y<GROUND-2;
+    if(airborne){
+      ctx.save();ctx.translate(0,-35);
+      ctx.rotate(-min(1,(GROUND-m.y)/38)*(.48+min(.39,max(-.28,-m.vy/840))));
+      ctx.translate(0,35);
+    }
     ctx.drawImage(buffer,margin,top,row,rows,margin-ox,top-oy,row,rows);
+    if(airborne)ctx.restore();
+    if(big&&m.hp&&m.brace!==undefined){
+      // 金色为剩余霸体，破势后青色显示恢复进度。
+      ctx.save();ctx.scale(m.face,1);
+      const n=round((m.brace?m.brace/100:phase)*60);
+      ctx.fillStyle='#150e1d';ctx.fillRect(-32,-145,64,8);
+      ctx.fillStyle=m.brace?'#855025':'#184950';ctx.fillRect(-30,-143,60,4);
+      ctx.fillStyle=m.brace?'#ffb430':'#4ae1cb';ctx.fillRect(-30,-143,n,4);
+      ctx.fillStyle=m.brace?'#fff4a1':'#b2fff8';ctx.fillRect(-30,-143,n,1);
+      ctx.fillStyle='#150e1d';
+      for(let i=-18;i<30;i+=12)ctx.fillRect(i,-143,1,4);
+      ctx.restore();
+    }
   };
 })();

@@ -8,6 +8,7 @@ const skills=['榫卯锁','青瓷甲','经纬阵'];
 const goods=['轮轴榫头','青釉石','彩丝梭'];
 const keepers=['木伯','陶师傅','织娘','小满'];
 const beasts=['镇坊木魁','赤焰窑灵','无相织主'];
+const openings=[['slam','下砸'],['rush','突刺'],['rise','上挑']];
 const accents=['#86ffe2','#ff9f51','#ffa8ef','#ffcf66','#aab6ff'];
 const crafts=[
   ['木头咬住木头，水车才能转。','东边石台落了个榫头，替我捎来吧。'],
@@ -119,10 +120,10 @@ class Journey {
     this.mobs=this.area.spawns.filter(([,boss])=>!boss||!d.boss.includes(zone)).map(([here,boss],id)=>{
       const max=boss?400:76;
       return {id,stage:zone,x:here,origin:here,y:GROUND,vx:0,vy:0,face:-1,boss,hp:max,max,action:'idle',phase:0,
-        delay:.6,queue:[],turn:0,wind:null,hit:0,dead:0,run:0,lock:0,show:0};
+        brace:boss?100:0,delay:.6,queue:[],turn:0,wind:null,hit:0,dead:0,run:0,lock:0,show:0};
     });
     this.p={x:clamp(x,32,this.area.width-32),y:GROUND,face:1,vx:0,vy:0,action:'idle',phase:0,walk:0,
-      seq:0,timer:0,cd:0,inv:.55,flinch:0,chain:0,grounded:true,coyote:.1,dash:0,extra:1,drop:0,shield:0,hit:false};
+      move:null,seq:0,rush:0,float:0,airHits:0,timer:0,cd:0,inv:.55,flinch:0,chain:0,grounded:true,coyote:.1,dash:0,extra:1,drop:0,shield:0,hit:false};
     const perch=this.area.platforms.find(a=>a.left-6<=x&&a.right+6>=x&&y<=a.y);
     if(perch)this.p.y=perch.y;
     if(zone===RIVER)this.p.y=y;
@@ -130,7 +131,7 @@ class Journey {
     this.max=100+d.memo.length*8+(d.boss.length+d.taught.length)*10;
     this.hp=entry||zone>=TOWN?this.max:Math.min(this.max,this.hp+20);
     this.camera=clamp(this.p.x-309,0,this.area.width-640);
-    this.fx=[];this.pending={};this.shake=0;this.combo=0;this.fade=.34;
+    this.fx=[];this.pending={};this.shake=0;this.combo=0;this.hitPause=0;this.fade=.34;
     this.tip='';this.tipTime=0;this.echoTime=0;this.time=0;
     this.saying=null;this.hover=null;this.aim=null;this.fire=0;this.thrill=0;this.counter=0;
     this.streets=new Streets(this);
@@ -336,63 +337,143 @@ class Journey {
     this.fx.push({kind,x,y,t,total:t,...data});
   }
   press(key){this.pending[key]=.16;}
-  begin(action,duration){
-    const p=this.p;p.action=action;p.duration=duration;p.timer=duration;p.phase=0;p.hit=false;
+  begin(action,duration,move=null){
+    const p=this.p;
+    p.action=action;p.move=move;p.duration=duration;p.timer=duration;p.phase=0;p.hit=p.confirmed=false;
+  }
+  // 霸体被打空后，照影连招中断。破势期间加伤，但不会因连续攻击永久硬直。
+  stagger(m,force) {
+    if(!m.brace)return;
+    m.brace=Math.max(0,m.brace-force);
+    if(m.brace)return;
+    m.wind=null;m.queue.length=0;m.action='hurt';m.phase=0;m.stun=1.36;
+    this.echo='破势！趁机追击';this.echoTime=m.stun;
+    this.burst(m.x,m.y-80,'#86ffe2',24);sound.play('bell');
+    this.hitPause=.08;this.shake=5;
   }
   strike(type) {
     const p=this.p,d=this.data,mask=d.mask;
-    const skill=type==='skill',heavy=p.seq===2;
-    let n=0,far=false;
+    const skill=type==='skill',rise=p.move==='rise',air=p.move==='air',slam=p.move==='slam',rush=p.move==='rush';
+    const counter=this.counter>0&&!skill;
+    const heavy=counter||skill||rise||slam||rush||p.seq===2;
+    const reach=skill?(mask===2?325:186):slam?129:rush?116:rise?91:86;
+    const power=counter?54:skill?(mask===2?72:mask===0?50:37):slam?44:rush?27:rise?18:air?[16,18,32][p.seq]:[16,22,32][p.seq];
+    const force=counter?66:skill?33:slam?42:rush?31:rise?24:[9,12,19][p.seq];
     if(skill) {
       p.cd=4.2-d.perfect.length*.25;
       if(mask===1)p.shield=1;
       this.effect('wave',p.x,p.y-34,.52,{mask});
       sound.play('skill');
-    }else this.effect('swipe',p.x,p.y-38,.17,{face:p.face,seq:p.seq});
+    }else{
+      this.effect('swipe',p.x,p.y-38,.17,{face:p.face,seq:rise?1:slam||rush?2:p.seq,move:p.move});
+      if(slam){
+        this.effect('blast',p.x,p.y,.25,{rx:reach});
+        this.burst(p.x,p.y,'#fe9a4b',14);this.shake=2;sound.play('heavy');
+      }
+    }
+    let far=false;
     for(const m of this.mobs) {
       if(!m.hp)continue;
-      const dist=Math.abs(m.x-p.x),ry=Math.abs((m.y-(m.boss?53:33))-(p.y-39));
-      if(skill?dist>(mask===2?325:186):((m.x-p.x)*p.face< -23||dist>(m.boss?106:84)||ry>(m.boss?82:65)))continue;
-      far ||= dist>107;n++;
-      const damage=this.counter>0&&!skill?50:skill?(mask===2?72:mask===0?50:37):[15,21,32][p.seq];
+      const dx=m.x-p.x,dist=Math.abs(dx),dy=m.y-p.y;
+      if(dist>reach+(m.boss&&!skill?21:0))continue;
+      if(!skill&&!slam&&dx*p.face<-(rush?99:m.boss?40:25))continue;
+      if(!skill&&(dy>(m.boss?114:76)||dy<-(slam?147:rise?107:78)))continue;
+      far ||= dist>107;p.confirmed=true;
+      const damage=m.boss&&!m.brace?Math.round(power*1.45):power;
       m.hp=Math.max(0,m.hp-damage);m.hit=.11;m.show=3;
-      if(!m.boss) {
-        m.action='hurt';m.stun=skill&&mask===0?1.45:.21;m.phase=0;m.wind=null;
-        m.vx=(Math.sign(m.x-p.x)||p.face)*(skill&&mask===0?0:heavy?297:61);
-        if(!skill&&p.seq===1)m.vy=-284;
-        if(m.stun>1)m.lock=m.stun;
+      if(m.boss){
+        if(m.hp){
+          const punish=m.action==='wind'&&p.move===openings[m.stage][0];
+          this.stagger(m,punish?100:force);
+          if(punish)this.echo=openings[m.stage][1]+'破势！趁机追击';
+        }
+      }else{
+        if(skill&&mask===0)m.lock=1.45;
+        m.action='hurt';m.stun=Math.max(m.lock,rise?.62:air?.4:heavy?.35:.24);m.phase=0;m.wind=null;
+        m.vx=(Math.sign(dx)||p.face)*(m.lock?0:rise||air&&p.seq<2?23:rush?168:heavy?302:61);
+        if(rise)m.vy=-472;
+        if(air)m.vy=p.seq===2?350:-123;
+        if(slam)m.vy=620;
       }
       const y=m.y-(m.boss?74:42);
-      this.burst(m.x,y,skill?(accents[mask]||'#9effff'):'#ffd861',heavy?16:8);
-      this.effect('number',m.x,y-23,.48,{damage});
+      this.burst(m.x,y,skill?(accents[mask]||'#9effff'):rise||air?'#89ffff':'#ffd861',heavy?16:8);
+      this.effect('number',m.x+(Math.sign(dx)||p.face)*(m.boss?33:24),y-35,.48,{damage});
       this.combo=this.chainTime>0?this.combo+1:1;this.chainTime=1.25;
+      if(!skill)p.cd=Math.max(0,p.cd-(heavy?.32:.15));
       if(!m.hp){
         m.dead=.48;m.wind=null;sound.play('death');
         if(m.boss){
+          this.echoTime=0;
           this.kite.learn('boss');this.data.boss.push(this.z);this.max+=10;this.hp=Math.min(this.hp+35,this.max);this.save();
           this.toast(beasts[this.z]+'赠你匠印 · 体力上限 +10');
+        }else{
+          const heal=Math.min(8,this.max-this.hp);
+          if(heal){this.hp+=heal;this.effect('number',p.x,p.y-63,.67,{damage:'+'+heal});}
+          p.dash=0;
         }
       }
     }
-    if(n) {
-      if(!skill)this.counter=0;
-      this.ai.learn(type,far?'far':'near');
-      this.shake=heavy||skill?3:1;
-      sound.play(heavy||skill?'heavy':'hit');
+    if(!p.confirmed)return;
+    if(rise){
+      p.grounded=false;p.coyote=0;p.rising=true;p.vy=-464;
+    }else if(air&&!p.grounded&&p.airHits<2){
+      p.airHits++;p.rising=false;p.vy=-56;p.float=.13;
+    }
+    if(!skill)this.counter=0;
+    this.ai.learn(type,far?'far':'near');
+    this.shake=Math.max(this.shake,heavy?3:1);
+    this.hitPause=Math.max(this.hitPause,heavy?.045:.023);
+    if(!slam)sound.play(heavy?'heavy':'hit');
+  }
+  attack(controls) {
+    const p=this.p,k=this.pending,air=!p.grounded;
+    const free=!p.timer||p.action==='land'||p.action==='jump';
+    const dash=p.timer&&p.action==='dash';
+    const rush=p.rush&&k.strike;
+    // 按住自动连段，点按则可取消收招。冲刺前几帧保留给闪避。
+    if(dash?(!rush||p.phase<.38):!free&&!(p.move&&p.hit&&p.phase>=(p.confirmed?.6:.8)))return;
+    let move;
+    if(air&&(k.rise||controls.down&&(k.strike||controls.hit)))move='slam';
+    else if(k.rise)move='rise';
+    else if(k.skill&&!p.cd)move='skill';
+    else if(rush)move='rush';
+    else if(k.strike||controls.hit&&(free||p.move==='rise'&&p.confirmed&&p.phase>=.715))move=air?'air':'light';
+    if(!move)return;
+    if(controls.x)p.face=Math.sign(controls.x);
+    p.target=null;
+    if(move!=='rush'&&move!=='slam'&&move!=='skill'){
+      let nearest=112;
+      for(const m of this.mobs){
+        const dx=m.x-p.x;
+        if(!m.hp||Math.abs(dx)>=nearest||Math.abs(m.y-p.y)>114||controls.x*dx<0)continue;
+        p.target=m;p.face=Math.sign(dx)||p.face;nearest=Math.abs(dx);
+      }
+    }
+    const chain=move==='light'||move==='air';
+    p.seq=chain&&p.chain&&p.last===move?(p.seq+1)%3:0;
+    p.chain=chain?.58:0;p.last=move;p.rush=0;
+    if(move==='skill'){
+      k.skill=0;p.inv=Math.max(p.inv,.36);
+      this.begin('skill',.4,move);
+    }else{
+      k.strike=k.rise=0;
+      if(move==='slam'){p.vy=p.float=0;p.rising=false;p.drop=.55;}
+      const duration=move==='light'?[.208,.233,.292][p.seq]:move==='air'?[.21,.218,.26][p.seq]:
+        move==='rise'?.30:move==='rush'?.264:.228;
+      this.begin('strike',duration,move);
     }
   }
   drive(dt,controls){
     const p=this.p,keys=this.pending;
-    for(const k of ['timer','cd','inv','flinch','chain','dash','drop','coyote'])p[k]=Math.max(0,p[k]-dt);
-    if(p.grounded){p.coyote=.1;p.extra=this.data.fixed.includes(2)?1:0;}
-    if(keys.jump && (p.coyote||p.extra) && p.action!=='dash') {
-      if(!p.coyote)p.extra--;
-      p.coyote=0;p.grounded=false;p.vy=-463;keys.jump=0;
-      this.burst(p.x,p.y,'#d5faff',5);this.begin('jump',.13);
-    }
-    if(controls.down&&p.grounded&&p.y<GROUND){p.drop=.18;p.grounded=false;p.coyote=0;}
-    const free=p.timer===0||['jump','land','fall','run','idle'].includes(p.action);
-    if(controls.x&&free)p.face=Math.sign(controls.x);
+    for(const k of ['timer','cd','inv','flinch','chain','dash','drop','coyote','rush','float'])p[k]=Math.max(0,p[k]-dt);
+    if(p.timer){
+      if(p.move==='slam'){
+        if(!p.hit)p.timer=Math.max(.145,p.timer);
+        p.phase=p.hit?1-.39*p.timer/.145:.58*(p.duration-p.timer)/.083;
+      }else p.phase=(1-p.timer/p.duration)*(p.action==='jump'?.57:1);
+    }else p.move=null;
+    if(p.grounded){p.coyote=.1;p.extra=this.data.fixed.includes(2)?1:0;p.rising=false;p.airHits=p.float=0;}
+    if(controls.x&&(!p.timer||p.action==='jump'||p.action==='land'))p.face=Math.sign(controls.x);
     if(keys.dash>0&&!p.dash) {
       keys.dash=0;
       if(this.mobs.some(m=>m.wind&&m.action==='wind'&&m.phase>.64&&Math.abs(p.x-m.wind.x)<m.wind.rx)){
@@ -400,33 +481,45 @@ class Journey {
         this.burst(p.x,p.y-48,'#ffe789',23);sound.play('bell');
       }
       if(controls.x)p.face=Math.sign(controls.x);
-      p.dash=.86;p.inv=.29;p.vy=0;
-      this.begin('dash',.19);this.ai.learn('dash',this.mobs.some(m=>m.hp&&Math.abs(m.x-p.x)<120)?'near':'far');
+      p.dash=.56;p.inv=Math.max(p.inv,.24);p.vy=p.float=0;p.rising=false;p.rush=.29;
+      this.begin('dash',.158);this.ai.learn('dash',this.mobs.some(m=>m.hp&&Math.abs(m.x-p.x)<120)?'near':'far');
       sound.play('dash');
-    } else if(keys.skill>0&&!p.cd&&p.action!=='dash'&&(free||p.hit)) {
-      keys.skill=0;this.begin('skill',.435);p.inv=.36;
-    } else if((controls.hit||keys.strike>0)&&free) {
-      keys.strike=0;
-      const target=this.mobs.filter(m=>m.hp&&Math.abs(m.x-p.x)<94).sort((a,b)=>Math.abs(a.x-p.x)-Math.abs(b.x-p.x))[0];
-      if(target&&!controls.x)p.face=Math.sign(target.x-p.x)||p.face;
-      p.seq=p.chain?(p.seq+1)%3:0;p.chain=.57;
-      this.begin('strike',[.216,.251,.316][p.seq]);
+    }else if(keys.jump&&(p.coyote||p.extra)&&!(p.action==='dash'&&p.timer)){
+      if(!p.coyote)p.extra--;
+      p.rush=p.float=p.coyote=0;p.rising=p.grounded=false;p.vy=-463;keys.jump=0;
+      this.burst(p.x,p.y,'#d5faff',5);this.begin('jump',.13);
+    }else{
+      if(controls.down&&p.grounded&&p.y<GROUND){p.drop=.18;p.grounded=false;p.coyote=0;}
+      this.attack(controls);
     }
-    for(const key in keys) keys[key]=Math.max(0,keys[key]-dt);
-    const attacking=p.timer&&(p.action==='strike'||p.action==='skill');
-    if(p.timer)p.phase=(1-p.timer/p.duration)*(p.action==='jump'?.57:1);
-    if(attacking&&!p.hit&&p.phase>=.34){
+    for(const key in keys)keys[key]=Math.max(0,keys[key]-dt);
+    const move=p.move,slam=move==='slam'&&!p.hit;
+    if(move&&!slam&&!p.hit&&p.phase>=(move==='rise'||move==='air'?.32:move==='rush'?.30:.34)){
       p.hit=true;this.strike(p.action);
     }
-    if(p.action==='dash'&&p.timer) {
-      p.vx=p.face*(890-590*p.phase);p.vy=0;
+    const dash=p.action==='dash'&&p.timer;
+    if(dash){
+      p.vx=p.face*(830-390*p.phase);p.vy=0;
+    }else if(slam){
+      p.vx=nudge(p.vx,controls.x*74,dt*3800);
+      p.vy=p.timer>.145?0:865;
+    }else{
+      if(move==='rush')p.vx=p.face*372*(1-p.phase);
+      else if(move==='rise'&&!p.hit)p.vx=p.face*95;
+      else if(move&&p.target?.hp&&!controls.x){
+        // 松开方向键时保持一臂间距，连击不会穿身，也不牵制主动走位。
+        const offset=p.target.x-p.x-p.face*(p.target.boss?74:55);
+        p.vx=nudge(p.vx,clamp(offset*15,-216,216),dt*3900);
+      }else{
+        const step=move==='light'&&p.phase<.38?p.face*113:0;
+        const speed=controls.x*(move?(p.grounded?155:178):238)+step;
+        p.vx=nudge(p.vx,speed,dt*(p.grounded?2650:1750));
+      }
+      if(!p.grounded)p.vy+=dt*(p.float?360:p.rising?1080:controls.jump&&p.vy<0?955:1250);
+    }
+    if(dash||move==='rush'&&p.phase<.4){
       if((p.trail||0)<=0){this.effect('trail',p.x,p.y,.14,{face:p.face});p.trail=.027;}
       p.trail-=dt;
-    } else {
-      const impulse=attacking&&p.action==='strike'&&p.phase<.38?p.face*128:0;
-      const speed=controls.x*(attacking?100:238)+impulse;
-      p.vx=nudge(p.vx,speed,dt*(p.grounded?2650:1750));
-      if(!p.grounded)p.vy+=dt*(controls.jump&&p.vy<0?955:1250);
     }
     p.x=clamp(p.x+p.vx*dt,25,this.area.width-25);
     const old=p.y;
@@ -438,6 +531,7 @@ class Journey {
     if(p.y>=floor&&p.vy>=0) {
       if(p.vy>330&&!p.timer){this.begin('land',.085);this.burst(p.x,floor,'#e8c48a',4);}
       p.y=floor;p.vy=0;p.grounded=true;
+      if(slam){p.timer=.145;p.phase=.61;p.hit=true;this.strike('strike');}
     }
     if(!p.timer){
       p.walk=(p.walk+Math.abs(p.vx)*dt/135)%1;
@@ -451,10 +545,11 @@ class Journey {
     if(m.boss){
       if(!m.queue.length&&(m.turn++%2===0||m.hp<m.max/2)){
         m.queue=this.ai.predict(gap>108?'far':'near').sequence.slice();
-        this.echo='照影学招 · '+m.queue.map(a=>({strike:'拳',dash:'闪',skill:'技'})[a]).join(' → ');
+        this.echo='照影 '+m.queue.map(a=>({strike:'拳',dash:'闪',skill:'技'})[a]).join('→')+'　'+openings[m.stage][1]+'破势';
         this.echoTime=1.15+m.queue.length*.88;
       }
       if(m.queue.length){move=m.queue.shift();echo=true;}
+      else{this.echo='蓄力中 · '+openings[m.stage][1]+'可破势';this.echoTime=.72;}
     }
     m.face=Math.sign(p.x-m.x)||m.face;
     const duration=m.boss?.66:.77;
@@ -466,14 +561,17 @@ class Journey {
   enemy(m,dt) {
     const p=this.p;
     for(const k of ['hit','delay','lock','show'])m[k]=Math.max(0,m[k]-dt);
-    if(!m.hp){m.action='dead';m.dead-=dt;m.phase=clamp(1-m.dead/.48,0,1);return;}
     m.y=Math.min(GROUND,m.y+m.vy*dt);
     m.vy=m.y<GROUND?m.vy+dt*1160:0;
     m.x=clamp(m.x+m.vx*dt,32,this.area.width-32);m.vx*=Math.exp(-6*dt);
+    if(!m.hp){m.action='dead';m.dead-=dt;m.phase=clamp(1-m.dead/.48,0,1);return;}
     const gap=Math.abs(p.x-m.x);
     if(m.action==='hurt'){
       m.phase=Math.min(1,m.phase+dt/m.stun);
-      if(m.phase>=1)m.action='idle';
+      if(m.phase>=1&&m.y>=GROUND&&!m.lock){
+        m.action='idle';
+        if(m.boss){m.brace=100;m.delay=.24;}
+      }
     }else if(m.action==='wind'){
       m.phase+=dt/m.wind.duration;
       if(m.phase>=1){m.action='strike';m.phase=0;}
@@ -510,6 +608,7 @@ class Journey {
     }
   }
   update(dt,input){
+    if(this.hitPause>0){this.hitPause=Math.max(0,this.hitPause-dt);return;}
     this.t+=dt;this.time+=dt;
     if(!this.ruins)this.fly(dt);
     for(const k of ['fade','tipTime','echoTime','chainTime'])this[k]=Math.max(0,(this[k]||0)-dt);

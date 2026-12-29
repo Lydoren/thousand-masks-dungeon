@@ -1,6 +1,6 @@
 'use strict';
 // A single connected map. All distances, including the moving floors, are world pixels.
-const ruinsNames=['水轮暗渠','窑底火塘','云上织楼','百工镇','照影崖'];
+const ruinsNames=['水轮暗渠','窑底火塘','云上织楼','百工镇','照影崖','悬灯街','影戏台','墨龙潭','沉灯古城','珊瑚船冢','铸剑遗庭'];
 const patterns=[2,0,1], outlets=[1,2,3];
 const findings={
   feather:['云锦带','空中再跳一次，能登上更高的楼台。'],
@@ -13,15 +13,22 @@ const findings={
   seal:['无名匠章','最后一格留着空白，等你带出下一位徒弟。']
 };
 const ruinControls={left:[32,296,22],right:[119,296,22],up:[76,252,21],down:[76,335,21],
-  dash:[492,321,22],jump:[549,267,23],strike:[600,311,30]};
-const region=(x,y)=>y>953?1:y<530?(x<1780?2:0):x<1290||x>2250?4:0;
+  rise:[603,244,21],dash:[491,324,22],skill:[478,263,23],jump:[542,261,24],strike:[600,310,30]};
+const region=(x,y)=>y>1260?(x< -1620?10:x<438?8:9):x< -20?(y>948?7:x< -1610?5:6):y>953?1:y<530?(x<1780?2:0):x<1290||x>2250?4:0;
 const ruInk=['#73fff1','#ff975c','#ffb4fb','','#88eeff'];
 class Expedition {
   constructor(j){
     this.j=j;
     const d=j.data;
+    const previous=d.ruins;
     this.d=d.ruins=Object.assign({broken:[],chests:[],seals:[],lit:['home'],valves:[0,0,2],
-      open:[],box:540,heat:0,safe:[180,816],visited:false,echo:0,awake:false},d.ruins);
+      open:[],box:540,heat:0,safe:[-2490,816],visited:false,echo:0,awake:false},d.ruins);
+    this.d.night=Object.assign({ink:[],pots:[],cuts:[],glow:0,bought:[],style:0,act:0,show:false,dragon:0,pet:false},this.d.night);
+    // Existing explorers retain their old landing as a fast travel pin.
+    if(previous&&!previous.night&&this.d.safe){
+      this.d.night.old=this.d.safe.slice();this.d.safe=[-2490,816];
+    }
+    if(!this.d.lit.includes('market'))this.d.lit.unshift('market');
     this.tiles=[];this.ladders=[];this.objects=[];this.byId={};this.vents=[];
     this.parts=[];this.rings=[];
     this.niches=[
@@ -36,8 +43,9 @@ class Expedition {
     this.mover=new Climber(p,(type,hero,detail)=>this.event(type,hero,detail));
     this.wisp.x=p.x+47;this.wisp.y=p.y-91;
     this.power={};this.powerUp();
+    this.deep=new Depths(this);this.night=new LanternWalk(this);
     this.area=region(p.x,p.y);
-    this.ambient={z:this.area,p,data:d,area:j.area};
+    this.ambient={z:this.ambience(),p,data:d,area:j.area};
     this.layers=[];this.layers[this.area]=1;
     this.resetCamera();
     this.syncObjects();
@@ -63,8 +71,34 @@ class Expedition {
       const o={kind,id,x,y,value,on:false,near:false,type:kind};
       this.objects.push(o);this.byId[id]=o;return o;
     };
-    block('edge',-80,-100,80,1500);block('edge',2832,-100,80,1500);
-    block('edge',0,-100,2832,100);
+    block('edge',-2768,-100,80,2290);block('edge',2832,-100,80,2290);
+    block('edge',-2688,-100,5520,100);
+    this.hatches=[];
+    const hatch=(x,y)=>{
+      const b=stone(x-70,x+70,y,y===816?33:44);
+      b.hatch=this.hatches.length+1;this.hatches.push(b);
+    };
+    stone(-2688,-2342,816);hatch(-2272,816);stone(-2202,-1790,816);wood(-1790,-1650,816);stone(-1650,-820,816);
+    wood(-820,-722,816);stone(-722,0,816);
+    wood(-2688,-2500,647);ladder(-2595,647,816);
+    wood(-2688,-2390,300);wood(-2450,-2260,549);wood(-2170,-2030,468);wood(-1940,-1810,371);
+    wood(-1760,-1550,470);wood(-1502,-1330,545);ladder(-1460,545,816);
+    wood(-1324,-1130,483);wood(-1060,-870,552);wood(-830,-683,469);
+    wood(-628,-444,355);wood(-372,-250,430);wood(-190,-22,523);
+    wall(-2100,816,'lantern');gate(-959,816,'theatre');stone(-959,-909,553,79);
+    item('beacon','market',-2649,647);item('beacon','curtain',-1592,816);
+    item('beacon','rain',-468,816);
+    stone(-2688,-2342,1192,44);hatch(-2272,1192);
+    stone(-2202,-1300,1192,44);hatch(-1230,1192);stone(-1160,0,1192,44);ladder(-1720,816,1192);ladder(-770,816,1192);
+    wood(-1600,-1460,1076);wood(-1340,-1190,995);
+    stone(-2176,-2074,987,21);wall(-2152,1192,'wellwall');
+    wood(-2500,-2360,1097);
+    item('beacon','lake',-881,1192);
+    if(this.d.night.old){
+      const [x,y]=this.d.night.old;
+      this.byId.legacy={id:'legacy',x,y};
+      if(!this.d.lit.includes('legacy'))this.d.lit.push('legacy');
+    }
     // The cliff: a ladder and a breakable seal are both visible before the first input.
     stone(0,810,816);wood(810,934,816);stone(934,1260,816);
     stone(1584,2440,816);wood(2440,2560,816);stone(2560,2832,816);
@@ -102,7 +136,16 @@ class Expedition {
     gate(2668,816,'vault');stone(2668,2718,253,379);
     item('chest','seal',2773,816);
     // A long fall is a route, never an instant death. Both ends have return ladders.
-    stone(0,2832,1192,44);
+    stone(0,630,1192,44);hatch(700,1192);stone(770,2120,1192,44);hatch(2190,1192);stone(2260,2832,1192,44);
+    stone(-2688,-1620,1560,63);
+    item('beacon','anvil',-2490,1560);
+    stone(-1620,2832,2020,50);
+    // Vertical ribs leave channels on alternating sides. Gaps are wide enough for a dashing swimmer.
+    this.reefs=[[-1480,-1360,1510,290],[-1150,-780,1630,48],[-869,-770,1236,285],
+      [-602,-484,1570,450],[-315,98,1435,46],[-20,312,1785,58],[334,426,1236,350],
+      [582,860,1620,58],[988,1114,1490,530],[1320,1615,1720,51],[1690,1770,1236,308],
+      [1860,2046,1838,55],[2280,2392,1530,490],[2570,2832,1436,53]]
+      .map(([x,x2,y,h])=>stone(x,x2,y,h));
     ladder(870,816,1192);ladder(2500,816,1192);
     wall(546,1192,'kilnwall');stone(496,610,980,28);
     item('chest','hammer',412,1192);
@@ -117,7 +160,11 @@ class Expedition {
     wall(2574,1192,'ash');item('chest','letter',2740,1192);
     stone(2574,2638,906,102);
   }
-  score(){return maps[this.area];}
+  ambience(){return this.area>=8?this.area===10?1:0:this.area===7?4:this.area===6?2:this.area===5?3:this.area;}
+  score(){return this.area===5?'title':maps[this.ambience()];}
+  hurt(n,x,y){return this.night.hurt(n,x,y);}
+  inkWin(id,x,y){this.night.inkWin(id,x,y);}
+  dragonWin(){this.night.dragonWin();}
   powerUp(){
     const d=this.d;
     this.power.double=d.chests.includes('feather')||this.j.data.fixed.includes(2);
@@ -136,18 +183,18 @@ class Expedition {
   }
   resetCamera(){
     const j=this.j,p=j.p;
-    j.camera=clamp(p.x-300,0,2192);
-    this.top=clamp(p.y-270,0,922);this.focus=p.y;
+    j.camera=clamp(p.x-300,-2688,2192);
+    this.top=clamp(p.y-(this.deep.wet()?204:270),0,1744);this.focus=p.y;
     this.wisp.x=p.x+44;this.wisp.y=p.y-92;
   }
   warp(id){
     const j=this.j,p=j.p,o=this.byId[id];
     if(!o||!this.d.lit.includes(id))return;
-    this.chart=false;this.mark=null;this.auto=null;j.pending={};
-    Object.assign(p,{x:id==='home'?180:o.x,y:id==='home'?816:o.y,grounded:true,vx:0,vy:0,action:'idle',timer:0,phase:0,drop:0,face:1});
+    this.night.reset();this.deep.reset();this.chart=false;this.mark=null;this.auto=null;j.pending={};
+    Object.assign(p,{x:id==='home'?180:id==='market'?-2490:o.x,y:['home','market'].includes(id)?816:o.y,grounded:true,vx:0,vy:0,action:'idle',timer:0,phase:0,drop:0,face:1});
     this.mover=new Climber(p,(type,hero,detail)=>this.event(type,hero,detail));
     this.loot=null;this.parts=[];this.rings=[];j.fx=[];j.tipTime=0;
-    this.resetCamera();this.nearest();j.hp=j.max;this.shield=1;j.save();
+    this.resetCamera();this.nearest();this.night.focus();j.hp=j.max;this.shield=1;j.save();
     this.ripple(p.x,p.y-40,'#9effff',110);this.flash=.26;sound.play('kite');
   }
   syncObjects(){
@@ -185,6 +232,7 @@ class Expedition {
   }
   event(type,p,detail){
     const j=this.j;
+    this.night?.motion(type);
     switch(type){
       case 'strike':case 'skill':this.attack(p,type==='skill');break;
       case 'dash':sound.play('dash');break;
@@ -197,8 +245,9 @@ class Expedition {
   }
   attack(p,skill){
     const j=this.j;
-    if(!skill)j.effect('swipe',p.x,p.y-38,.18,{face:p.face,seq:p.seq});
-    let struck=false;
+    if(!skill&&(!p.move||p.move==='light'||p.move==='air'))j.effect('swipe',p.x,p.y-38,.18,{face:p.face,seq:p.seq,move:p.move});
+    let struck=this.night.hit(p,skill);
+    if(this.deep.attack(p))struck=true;
     for(const b of this.tiles){
       if(b.kind!=='wall'||b.gone||p.y<b.y||p.y-63>b.y+b.h)continue;
       const x=clamp(p.x,b.x,b.x+b.w);
@@ -224,7 +273,7 @@ class Expedition {
     if(!broken)return;
     b.gone=true;this.d.broken.push(b.id);j.kite.learn('wall');
     if(this.auto?.object===b)this.auto=null;
-    j.toast(({veil:'墙后传来一阵织梭声',alcove:'织娘把梭子藏在了这里',kilnwall:'凿石声从废窑深处传来',moonwall:'月光从锦样的针脚里透了出来',ash:'灰里藏着一封信'})[b.id],2.3);
+    j.toast(({lantern:'墨线断了！前面有人在收拾戏箱。',wellwall:'石缝深处有一枚金色的影偶。',veil:'墙后传来一阵织梭声',alcove:'织娘把梭子藏在了这里',kilnwall:'凿石声从废窑深处传来',moonwall:'月光从锦样的针脚里透了出来',ash:'灰里藏着一封信'})[b.id],2.3);
     j.save();
   }
   nearest(){
@@ -244,6 +293,8 @@ class Expedition {
   use(o=this.near){
     const j=this.j,d=this.d;
     if(!o){
+      if(this.deep.fallUntil>this.tick)return;
+      if(this.deep.use()||this.night.use())return;
       if(this.closeWall){j.p.face=Math.sign(this.closeWall.x+32-j.p.x);j.press('strike');}
       else if(this.closeLadder)this.auto={object:this.closeLadder,down:j.p.y<=this.closeLadder.y+10};
       else this.hint();
@@ -308,6 +359,7 @@ class Expedition {
   needle(){return .5+.48*Math.sin(this.tick*3.45);}
   hint(sealsOnly=false){
     const j=this.j,d=this.d,p=j.p;
+    if(!sealsOnly&&this.night.guide())return;
     const list=[];
     const add=(o,priority)=>{
       if(!o||o===this.mark&&this.markTime>0&&!sealsOnly)return;
@@ -337,7 +389,7 @@ class Expedition {
     const p=this.j.p;
     if(this.chart){
       for(const [id,a,b] of this.pins||[]){
-        if(Math.hypot(x-a,y-b)<18){this.warp(id);return;}
+        if((b===313?Math.abs(x-a)<43&&Math.abs(y-b)<15:Math.hypot(x-a,y-b)<13)){this.warp(id);return;}
       }
       this.chart=false;return;
     }
@@ -345,8 +397,10 @@ class Expedition {
       for(const [key,[cx,cy,r]] of Object.entries(ruinControls))if(Math.hypot(x-cx,y-cy)<r+7)return key;
       if(x<148&&y>234)return this.direction(x,y);
     }
-    if(y>283&&x>180&&x<460&&(this.near||this.closeWall||this.closeLadder)){this.use();return;}
+    if(this.deep.fallUntil>this.tick&&y>283&&y<329&&x>169&&x<460)return;
+    if(y>283&&y<329&&x>169&&x<460&&(this.near||this.closeWall||this.closeLadder||this.deep.caption(mobile)||this.night.caption(mobile))){this.use();return;}
     const wx=x+this.j.camera,wy=y+this.top;
+    if(this.deep.tap(wx,wy)||this.night.tap(wx,wy))return;
     if(Math.abs(wx-2376)<48&&Math.abs(wy-(764-this.ascend*82))<52){
       if(this.near===this.byId.mask)this.use();else this.auto={object:this.byId.mask};
       return;
@@ -372,12 +426,19 @@ class Expedition {
   }
   steer(i,dt){
     const a=this.auto,j=this.j,p=j.p;
-    if(!a)return i;
+    if(!a){
+      if(!this.d.lion&&!i.x&&!i.jump&&(i.hit||j.pending.strike)&&p.grounded&&p.y===816&&p.x< -2403&&p.x>=-2504){
+        if(!p.timer&&!p.dash&&p.x< -2450){p.face=1;j.press('dash');}
+        return {...i,x:1,hit:true};
+      }
+      return i;
+    }
     a.age=(a.age||0)+dt;
     if(i.x||i.up||i.down||i.hit||i.jump||i.dash||a.age>5.5){this.auto=null;return i;}
     const o=a.object,b=o.kind==='wall',dx=o.x+(b?32:0)-p.x;
     if(p.grounded&&p.y===632&&p.x>=142&&p.x<196&&o.x>=240&&o.x<=380)j.press('jump');
     if(p.grounded&&p.y===392&&this.d.open.includes('joint')&&Math.abs(this.d.box-p.x)<70&&(this.d.box-p.x)*dx>0)j.press('jump');
+    if(a.night)return this.night.steer(a,i);
     if(!o.kind){
       if(Math.abs(dx)>12&&p.action!=='climb')return {...i,x:Math.sign(dx)};
       if(a.down?p.y>=o.y+o.h-1:p.y<=o.y+1){this.auto=null;return i;}
@@ -423,7 +484,7 @@ class Expedition {
       const phase=(this.tick+v.off)%3.1;
       v.level=d.seals.includes(1)?0:clamp(Math.min((phase-.99)*7,(2.32-phase)*5),0,1);
       v.warning=phase>.38&&phase<1.04&&!d.seals.includes(1);
-      if(v.level>.45&&Math.abs(p.x-v.x)<26&&p.y>=1192-v.level*58&&!this.power.cool&&!p.inv&&!this.shield){
+      if(p.y<1210&&v.level>.45&&Math.abs(p.x-v.x)<26&&p.y>=1192-v.level*58&&!this.power.cool&&!p.inv&&!this.shield){
         p.vy=-310;p.grounded=false;p.inv=.88;this.shield=1.25;
         j.shake=4;j.hp=Math.max(0,j.hp-22);sound.play('hurt');
         j.toast('看地缝的火星，趁火退下或冲刺穿过。',2);
@@ -441,14 +502,17 @@ class Expedition {
     if(!this.markTime)this.mark=null;
     const i=this.steer(input,dt);
     this.mechanics(dt,i);
-    if(!this.freeze){
+    if(!this.freeze&&!this.deep.step(dt,i)&&!this.night.reel(dt,i)){
+      this.night.face(i);
       if(!i.x&&this.closeWall&&(i.hit||j.pending.strike))p.face=Math.sign(this.closeWall.x+32-p.x)||1;
+      this.power.wings=!!this.deep.d.wings;
       this.mover.update(dt,i,j.pending,this.tiles.filter(b=>b.w>0&&b.h>0),this.ladders,this.power);
     }
+    this.night.step(dt,i);
     if(p.action==='dash'&&!this.trail){
       this.trail=.028;j.effect('trail',p.x,p.y,.145,{face:p.face});
     }
-    if(p.y>1350)this.warp('home');
+    if(p.y>2130)this.warp('home');
     this.nearest();
     if(this.closeWall&&this.power.smash&&p.action==='dash')this.smash(this.closeWall,p.x,p.y-32);
     for(const o of this.objects)if(o.kind==='beacon'&&!o.on&&Math.abs(o.x-p.x)<40&&Math.abs(o.y-p.y)<55){
@@ -461,26 +525,29 @@ class Expedition {
     this.rings=this.rings.filter(f=>(f.age+=dt)<.45);
     const next=region(p.x,p.y);
     if(next!==this.area){
-      this.area=next;this.ambient.z=next;
+      this.area=next;this.ambient.z=this.ambience();
       sound.scene(this.score());
     }
-    for(const n of [0,1,2,4])this.layers[n]=nudge(this.layers[n]||0,Number(n===this.area),dt*1.85);
+    for(const n of [0,1,2,4,5,6,7,8,9,10])this.layers[n]=nudge(this.layers[n]||0,Number(n===this.area),dt*1.85);
     const aiming=!!this.mark&&this.markTime>0;
-    const w=this.wisp,target=this.mark;
+    const w=this.wisp,target=this.deep.steer()||this.mark;
     const dx=aiming?target.x-p.x:(this.near?80:44)*p.face,dy=aiming?target.y-p.y:-8;
     const ratio=aiming?Math.min(1,114/Math.max(1,Math.hypot(dx,dy))):1;
     w.x+=(p.x+dx*ratio-w.x)*(1-Math.exp(-5*dt));
-    w.y+=(p.y-90+dy*ratio-w.y)*(1-Math.exp(-5*dt));
+    w.y+=(p.y-(this.deep.wet()?36:90)+dy*ratio-w.y)*(1-Math.exp(-5*dt));
     // Decouple the lens from brief jumps but keep tall climbs and long falls in view.
-    const track=p.grounded||p.action==='climb'||p.action==='hang';
-    const height=track?p.y:clamp(this.focus,p.y-12,p.y+80);
+    const wet=this.deep.wet();
+    const track=wet||p.grounded||p.action==='climb'||p.action==='hang';
+    const height=(track||this.night.line)?p.y:clamp(this.focus,p.y-12,p.y+80);
     this.focus+=(height-this.focus)*(1-Math.exp(-(track?10:15)*dt));
-    const left=clamp(p.x-300+clamp(p.vx*.22,-48,48),0,2192);
+    const boss=this.night.boss;
+    const left=boss.active?clamp(p.x-320+clamp((boss.x-p.x)*.64,-134,134),-885,-125):
+      clamp(p.x-300+clamp(p.vx*.22,-48,48),-2688,2192);
     j.camera+=(left-j.camera)*(1-Math.exp(-7.9*dt));
     const lead=p.vy>155?clamp(p.vy*.14,0,68):0;
-    const top=clamp(this.focus-270+lead,0,922);
+    const top=clamp(this.focus-(wet?205:270)+(wet?clamp(p.vy*.15,-43,43):lead),0,1744);
     this.top=clamp(this.top+(top-this.top)*(1-Math.exp(-10.5*dt)),p.y-309,p.y-114);
-    this.top=clamp(this.top,0,922);
+    this.top=clamp(this.top,0,1744);
   }
   draw(...args){drawCavern(this,...args);}
 }

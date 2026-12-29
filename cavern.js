@@ -1,5 +1,5 @@
 'use strict';
-const ruinSkies=['wheel','forge','skyloom','','shrine'];
+const ruinSkies=['wheel','forge','skyloom','','shrine','market','stage','pool','under','coral','crown'];
 const drawCavern=(()=>{
   const {round,sin,cos,abs,max,min}=Math;
   const buffers=[],glows=new Map();
@@ -16,7 +16,7 @@ const drawCavern=(()=>{
     const g=s.g,t=r.tick;
     g.save();
     let sum=0;
-    for(const n of [4,2,1,0]){
+    for(const n of [4,2,1,0,5,6,7,8,9,10]){
       const a=r.layers[n];
       if(!a)continue;
       if(!buffers[n]){
@@ -25,13 +25,13 @@ const drawCavern=(()=>{
         b.getContext('2d').drawImage(s.art[ruinSkies[n]],0,0,756,426);
         buffers[n]=b;
       }
-      const u=round(52+46*sin(x*.0031+n*2)),v=round(31+26*sin((y-557)*.005));
+      const u=round(n===5?44+37*sin((x+2688)*.002):52+46*sin(x*.0031+n*2)),v=round(n===5?8+9*sin(y*.005):31+26*sin((y-557)*.005));
       g.globalAlpha=a/(sum+a);sum+=a;
       g.drawImage(buffers[n],-u,-v);
     }
     g.globalAlpha=1;
     s.rect(0,0,640,360,'#030c2033');
-    const hot=r.area===1,night=r.area===2;
+    const hot=r.area===1||r.area===6||r.area===10,night=r.area===2||r.area===5;
     // Transparent falling spray, ember drift and floating silk follow different parallax planes.
     for(let k=0;k<73;k++){
       const q=(k*199.543-x*(.19+k%4*.075)+t*(hot?6:-7)+sin(t+k)*10+1902)%676-18;
@@ -228,7 +228,7 @@ const drawCavern=(()=>{
     const visible=b=>b.x+b.w>=x-50&&b.x<=x+690&&b.y+b.h>=y-54&&b.y<=y+402&&b.w>0&&b.h>0;
     const theme=(x,y)=>ruinSkies[region(x,y)];
     for(const b of r.tiles){
-      if(b.kind==='wood'&&b.y===544&&y>532)continue;
+      if(b.kind==='wood'&&(b.y===544||b.y===549)&&y>b.y-12)continue;
       if(!visible(b)||b.kind==='edge'||b.kind==='crate'||b.gone)continue;
       if(b.kind==='gate'){
         g.save();g.beginPath();g.rect(b.x-5,b.y,b.w+10,184);g.clip();
@@ -257,6 +257,8 @@ const drawCavern=(()=>{
       }
       g.restore();
     }
+    r.deep.draw(s,x,y,halo);
+    theatre.props(r,s,x,y,halo);
     swallows(r,s,x,y);
     if(p.grounded)s.rect(p.x-20,p.y,40,4,'#04071bab');
     for(const f of j.fx)if(f.kind==='trail')s.effect(f,t);
@@ -266,18 +268,22 @@ const drawCavern=(()=>{
     for(const o of foreground)drawRelic(g,o,t);
     treasure(r,s);
     const w=r.wisp;
+    if(p.x>=0&&!r.deep.wet()||r.mark){
     halo(g,w.x,w.y,27,'#50eddb');
     s.kite({guide:{x:w.x,y:w.y,left:1,target:r.mark||{x:p.x+10*p.face}},p,t});
     if(r.mark){
-      const o=r.mark;
-      const dir=Math.atan2(o.y+(o.h||0)-w.y-35,o.x-w.x);
+      const o=r.deep.path?.[0]||r.mark;
+      const dir=r.deep.wet()?Math.atan2(o.y-p.y,o.x-p.x):Math.atan2(o.y+(o.h||0)-w.y-35,o.x-w.x);
       for(let i=0;i<10;i++){
         const n=(i*12+t*62)%120;
         const a=w.x+cos(dir)*(n+20),b=w.y+sin(dir)*(n+20);
         s.rect(a,b,3,2,'#ffe677');
       }
     }
+    }
     effects(r,s);
+    theatre.front(r,s,x,y,halo);
+    r.deep.front(s,halo);
     g.restore();
     if(r.flash&&!reduce.matches)s.rect(0,0,640,360,'rgba(255,234,180,'+min(.38,r.flash*1.9)+')');
   }
@@ -296,11 +302,12 @@ const drawCavern=(()=>{
     if(r.closeWall)return '按住 '+hit+'  破开石壁  '+r.closeWall.hits+' / 3';
     if(p.action==='hang')return (m?'↑':'W')+' 翻上去    反向 + '+jump+' 蹬墙';
     if(p.action==='climb')return (m?'↑ ↓':'W S')+' 攀爬　'+jump+' 跳离';
+    if(r.closeLadder&&p.y<=r.closeLadder.y+1&&r.night.hold)return m?'点青鱼灯飞上屋顶　↓ 下梯':'E 借鱼灯飞上屋顶　 S 下梯';
     if(r.closeLadder)return p.y<=r.closeLadder.y+1?(m?'↓ 下梯':'S 下梯'):(m?'↑ 攀梯':'W 攀梯');
-    if(p.y===632&&p.x<185)return (m?'向右跑跳上高台':'按住 D 跑向右侧，再按空格跳上高台');
+    if(p.y===632&&p.x>=0&&p.x<185)return (m?'向右跑跳上高台':'按住 D 跑向右侧，再按空格跳上高台');
     if(p.x>395&&p.x<809&&p.y<460&&!d.open.includes('joint'))return '向右推木榫，卡入地面的卯槽';
     if(p.x>810&&p.x<1264&&p.y<470&&!d.seals.includes(2))return '从左到右读锦纹，靠近铜锣敲响';
-    if(p.x<470&&p.y>675&&!d.broken.includes('veil'))return m?'左边攀梯 · 右边长按击破墙':'← 靠近按 W 攀梯       靠近按住 J 破墙 →';
+    if(p.x>=0&&p.x<470&&p.y>675&&!d.broken.includes('veil'))return m?'左边攀梯 · 右边长按击破墙':'← 靠近按 W 攀梯       靠近按住 J 破墙 →';
     if(p.x>775&&p.x<941&&abs(p.y-816)<15)return '靠近井口的木梯，可以下到窑底';
     if(p.x>1540&&p.x<1750&&p.y>700&&p.y<866)return d.seals.includes(0)?'站上升降台，去高阁找宝匣':'右侧水阀能启动这座升降台';
     if(p.x>990&&p.x<1490&&p.y>990&&!d.seals.includes(1))return (m?'点冲':'按 K 冲刺')+' 躲过窑火，也能跳上木架';
@@ -309,64 +316,84 @@ const drawCavern=(()=>{
     return '';
   }
   function chart(r,s){
-    const a=x=>round(80+x*.1695),b=y=>round(55+y*.151);
+    const a=x=>round(78+(x+2688)*.095),b=y=>round(y>1192?230+(y-1192)*.073:57+y*.145);
     const {d,j}=r;r.pins=[];
-    s.box(43,40,554,243,'#050e21f8');
-    s.text('百工秘境  ·  石壁 '+d.broken.length+'/5　藏匣 '+d.chests.length+'/8　匠印 '+d.seals.length+'/3',320,62,14,amber);
+    s.box(21,40,598,296,'#060e22f8');
+    s.text('最高 '+(d.night.best||0)+' 连　灯火 '+d.night.glow+'　影偶 '+d.night.cuts.length+'/3　藏匣 '+d.chests.length+'/8　匠印 '+d.seals.length+'/3　裂墙 '+d.broken.length+'/7',320,60,14,amber);
     for(const l of r.ladders)s.rect(a(l.x),b(l.y),2,b(l.y+l.h)-b(l.y),'#b67c60');
     for(const tile of r.tiles){
-      if(tile.y<110||!tile.h||!tile.w||tile.kind==='edge'||tile.gone)continue;
+      if(tile.y>1192||tile.y<110||!tile.h||!tile.w||tile.kind==='edge'||tile.gone)continue;
       const barrier=tile.kind==='wall'||tile.kind==='gate';
-      s.rect(a(tile.x),b(tile.y),max(3,round(tile.w*.17)),barrier?round(tile.h*.15):3,barrier?'#cb7454':'#99a7cb');
+      s.rect(a(tile.x),b(tile.y),max(2,round(tile.w*.095)),barrier?round(tile.h*.145):3,barrier?'#cb7454':'#7083a6');
     }
+    r.deep.chart(s,a,b);
     for(const o of r.objects){
-      const x=a(o.x),y=b(o.y)-7;
+      if(o.y>1250&&!o.on)continue;
+      const x=o.id==='home'?333:a(o.x),y=o.id==='home'?141:b(o.y)-7;
       if(o.kind==='beacon'){
         if(o.on)r.pins.push([o.id,x,y]);
-        s.circle(x,y,8,o.on?'#854944':'#2e344b');
-        s.circle(x,y,5,o.on?'#ffdf7a':'#7b7c97');
-      }else if(o.kind==='chest'&&!o.on&&!r.niches.some(a=>a.prize===o.id&&a.veil))s.rect(x-3,y-2,6,4,'#ffcf7c');
+        s.circle(x,y,7,o.on?'#854944':'#2e344b');s.circle(x,y,4,o.on?'#ffdf7a':'#7b7c97');
+      }else if(o.kind==='chest'&&!o.on&&!r.niches.some(a=>a.prize===o.id&&a.veil))s.rect(x-2,y-2,5,4,'#ffcf7c');
     }
-    for(const [i,x,y] of [[0,1900,816],[1,1564,1192],[2,1060,392]])relicGlyph(s.g,i,a(x),b(y)-12,17,d.seals.includes(i));
-    s.text('织楼',181,85,12,ruInk[2]);s.text('水渠',405,151,12,ruInk[0]);s.text('窑底',298,213,12,ruInk[1]);
-    s.text('狐面',a(2376),b(816)-18,12);
+    prizes.forEach(([x,y],i)=>{if(!d.night.cuts.includes(i))s.text('◆',a(x),b(y)-8,10,'#ff93ac');});
+    for(const [label,x,y,c] of [['悬灯街',95,127,amber],['影戏台',215,147,amber],['墨龙潭',282,210,'#6ef3ea'],['织楼',394,86,ruInk[2]],['暗渠',516,150,ruInk[0]],['窑底',464,210,ruInk[1]],['照影崖',354,124,paper]]){
+      s.text(label,x,y,12,c);
+    }
     if(r.mark)s.text('◆',a(r.mark.x),b(r.mark.y)-14,15,amber);
     s.text('▼',a(j.p.x),b(j.p.y)-17,14,'#4dfef1');
-    s.text('点亮灯传送　·　蓝色是你的位置　·　点空白收起',320,261,13,paper);
+    s.text('点亮灯传送　·　粉色影偶　·　青色暗道',226,313,12,paper);
+    if(d.night.old){s.tag('回到旧址',432,313,84,amber);r.pins.push(['legacy',432,313]);}
+    s.tag('回悬灯街',542,313,89,amber);r.pins.push(['market',542,313]);
   }
   function hud(r,s,i,m){
-    const j=r.j,d=r.d,p=j.p,g=s.g;
-    s.box(23,10,151,21);
-    s.rect(53,16,112*j.hp/j.max,9,'#d33544');s.rect(53,16,112*j.hp/j.max,3,'#ff756b');
-    s.rect(42,30,112,11,'#08152c');s.rect(44,31,109,9,'#c77b32');s.rect(45,32,107,7,ink);
-    s.rect(46,33,105*(1-min(1,p.dash/.56)),5,'#36e6df');
-    g.drawImage(s.art.portrait,6,4,51,48);
-    s.tag(ruinsNames[r.area],252,22,93,paper,15);
-    for(let n=0;n<3;n++){
-      const a=313+n*19;
-      s.circle(a,22,10,d.seals.includes(n)?amber:'#101129ed');s.circle(a,22,8,ink);
-      g.globalAlpha=d.seals.includes(n)?1:.54;relicGlyph(g,n,a,22,13,d.seals.includes(n));g.globalAlpha=1;
+    const j=r.j,d=r.d,p=j.p,g=s.g,w=r.night,n=w.s;
+    s.box(23,9,141,21);s.rect(52,15,103*j.hp/j.max,9,'#d33544');s.rect(52,15,103*j.hp/j.max,3,'#ff756b');
+    s.rect(44,30,90,9,ink);
+    s.rect(47,32,84*(1-min(1,p.dash/.56)),5,'#36e6df');
+    g.drawImage(s.art.portrait,6,3,50,47);
+    if(n.glow||n.bought.length||d.lion){
+      s.circle(152,39,5,'#b96322');s.circle(152,39,3,'#ffdd56');
+      s.text(n.glow,162,40,12,amber,32,'left');
     }
+    if(j.time<3||w.lastArea!==r.area){w.lastArea=r.area;w.nameTime=j.time+1.9;}
+    if(j.time<w.nameTime&&!w.boss.active)s.tag(ruinsNames[r.area],246,23,86,paper,14);
     s.tag(m?'纸鸢':'R 纸鸢',401,22,55,amber,13);
     s.tag(m?'路线':'Tab 路线',470,22,69,amber,13);
     s.tag(m?'舆图':'M 舆图',551,22,64,amber,13);
     s.box(594,7,38,31);s.rect(606,15,4,14,amber);s.rect(616,15,4,14,amber);
-    if(j.tipTime>0)s.tag(j.tip,320,61,min(468,j.tip.length*13+30),paper,13);
     if(r.chart){chart(r,s);return;}
-    const q=task(r,m);
-    if(q){
-      const interact=r.near||r.closeWall||r.closeLadder;
-      const color=interact?'#6d2121ed':'#050e21df';
-      s.tag(q,320,305,min(q.length*13+34,m?297:460),interact?'#ffebae':paper,13,color);
+    w.boss.hud(s);
+    if(j.tipTime>0)s.tag(j.tip,320,w.boss.active?94:63,min(490,j.tip.length*13+30),paper,13);
+    if(w.chainLife&&w.chain>1){
+      const tint=w.arts?.size>=3?'#80fff4':amber;
+      s.text(w.chain+' 连击',566,69,18,tint);
+      s.rect(531,84,70,3,'#170e24');s.rect(531,84,70*w.chainLife/1.16,3,tint);
+      for(let a=0;a<3;a++)s.rect(531+24*a,89,22,3,a<w.arts?.size?tint:'#463850');
+    }
+    if(p.x<0&&(n.style||p.cd)){
+      s.text(p.cd?nightArts[n.style]+' '+p.cd.toFixed(1):(m?'':'Q ')+nightArts[n.style],86,51,12,p.cd?'#c0cef0':amber);
+    }
+    const q=r.deep.caption(m)||(p.y>1260?'':w.caption(m)||task(r,m));
+    if(q&&!w.boss.active&&!w.line){
+      const interact=r.deep.action()||r.near||r.closeWall||r.closeLadder||w.spot||w.hold;
+      s.tag(q,320,304,min(q.length*13+40,m?270:428),interact?'#ffebae':paper,13,interact?'#651c22ee':'#050e21db');
     }
     if(!m){
-      if(j.time<11||!(p.action==='run'||p.action==='climb'))s.tag('A D 移动　 W S 攀梯　 空格 跳　 K 冲刺　 J 出击　 F 互动',320,341,396,'#fbe9c2',12,'#061027d9');
+      const first=p.x<0&&j.time<13;
+      if(r.deep.wet()){s.tag('W A S D 游动　 K 破浪　 J 拓印　 向上冲出井口',320,341,358,'#b0fff4',12);return;}
+      if((first||!p.action||j.time<5||p.action==='idle'||w.boss.active)&&!(p.y>1260&&w.flock.aim())){
+        const text=p.y>1260?'U 挑空　 J 追击　 空中 U 下砸　 K 闪身后 J 突刺':p.x>=0?'A D 移动　W S 爬　空格 跳　U 挑 / 砸　K 冲　J 击　F 互动':
+          w.boss.active?'U 挑空　 J 连击　 K 闪身接 J 突刺　 L '+nightArts[n.style]+'　空格 跳':
+          'A D 走　W S 爬　空格 跳　U 挑 / 砸　J 击　K 冲　L '+nightArts[n.style]+'　 F 互动';
+        s.tag(text,320,341,425,'#fbe9c2',12,'#051124da');
+      }
     }else{
-      for(const [k,[x,y,n]] of Object.entries(ruinControls)){
-        const lit=i[k];g.save();g.globalAlpha=lit?1:.87;
-        s.circle(x,y,n+2,'#091123');s.circle(x,y,n,lit?paper:amber);
-        s.circle(x,y,n-2,lit?'#a3411d':k==='strike'?'#682022':'#0a1938');
-        s.text(({left:'◀',right:'▶',up:'▲',down:'▼',jump:'跳',strike:'击',dash:'冲'})[k],x,y,k==='strike'?22:16,lit?paper:amber);
+      for(const [k,[x,y,z]] of Object.entries(ruinControls)){
+        const lit=i[k];g.save();g.globalAlpha=lit?1:.86;
+        s.circle(x,y,z+2,'#091123');s.circle(x,y,z,lit?paper:amber);
+        s.circle(x,y,z-2,lit?'#a3411d':k==='strike'?'#682022':'#0a1938');
+        const icon=({left:'◀',right:'▶',up:'▲',down:'▼',rise:r.deep.wet()?'潜':p.grounded?'挑':'砸',jump:r.deep.wet()?'浮':'跳',strike:r.deep.wet()?'拓':'击',dash:'冲',skill:p.cd?p.cd.toFixed(1):'技'})[k];
+        s.text(icon,x,y,k==='strike'?22:16,lit?paper:amber);
         g.restore();
       }
     }

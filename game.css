@@ -9,8 +9,13 @@ canvas,#art { position:absolute; width:100%; height:100%; inset:0; image-renderi
 body[data-state=final] #main { left:68.5%; width:27%; top:65%; height:13.5% }
 body:not([data-state=title]) #guide,body:not([data-state=title]):not([data-state=final]) :is(#main,#art) { display:none }
 :is(#slot,#side) { position:absolute; left:7%; top:83%; width:32%; min-height:8.4%; padding:.5cqw; cursor:pointer; border:1px solid #dbaa58; color:#ffe6ae; background:#091528e8; font: bold 1.7cqw "KaiTi","Microsoft YaHei",sans-serif }
-#slot:not([hidden]) {left:22%;width:17.2%;font-size:1.46cqw}
+#slot:not([hidden]) {left:22%;width:17.2%;font-size:1.6cqw;white-space:nowrap}
 #slot:not([hidden])+#side {width:14%}
 :is(#slot,#side):is(:hover,:focus-visible) { color:white; background:#7a291f; outline:1px solid #ffe174 }
 body:not([data-state=title]) :is(#slot,#side) {display:none}
 body:not([data-state=play]) canvas {cursor:pointer}
+body[data-state=title] #frame::after { content:""; position:absolute; pointer-events:none; left:72%; top:47%; width:3.1%; aspect-ratio:1; background:#fff1a6; box-shadow:0 0 1.4cqw .9cqw #ff913b; border-radius:100%; opacity:.11; mix-blend-mode:screen; animation:glint 1.8s ease-in-out alternate infinite }
+body[data-state=title] #frame::before { content:""; z-index:2; pointer-events:none; position:absolute; left:42%; bottom:3%; width:.26cqw; height:.34cqw; background:#ffdc73; box-shadow:2cqw -9cqw #ffb031,12cqw -4cqw #ffefd6,9cqw -26cqw #feaa54,24cqw -17cqw #ff7c1b,41cqw -13cqw #fc8d18,20cqw 5cqw #fc6c0b,44cqw 2cqw #ffcd62,-17cqw 1cqw #eb6710,13cqw -12cqw #fc7f37,29cqw 5cqw #ffd19b,51cqw -17cqw #ffb55d; animation:drift 6s linear infinite }
+@keyframes drift{0%{opacity:0;transform:translateY(5cqw)}22%,65%{opacity:.95}100%{opacity:0;transform:translate(-3cqw,-25cqw)}}
+@keyframes glint{to{opacity:.43;transform:scale(.8)}}
+@media(prefers-reduced-motion:reduce){body[data-state=title] #frame::before,body[data-state=title] #frame::after {display:none}}

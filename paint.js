@@ -1,7 +1,7 @@
 'use strict';
 const amber='#ffd16a',paper='#fff3cc',ink='#080c22';
-const btns={left:[33,320,24],right:[94,320,24],dash:[472,322,21],skill:[526,321,22],strike:[593,313,29],jump:[558,268,19]};
-const controls=[['left','A'],['right','D'],['dash','K'],['skill','L'],['strike','J'],['jump','空格']];
+const btns={left:[33,320,24],right:[94,320,24],dash:[472,322,21],skill:[526,321,22],rise:[609,249,20],strike:[593,313,29],jump:[558,268,19]};
+const controls=[['left','A'],['right','D'],['dash','K'],['skill','L'],['strike','J'],['jump','空格'],['rise','U']];
 const atlasPoints=[[146,177],[320,99],[495,173],[320,195],[320,281]];
 const reduce=matchMedia('(prefers-reduced-motion:reduce)');
 class Scene {
@@ -266,7 +266,7 @@ class Scene {
     if(j.counter>0)this.tag('极限闪身 · 反击！',518,92,148,amber);
     if(j.combo>1&&j.chainTime>0)this.text(j.combo+' 连击',587,68,18,amber);
     if(!mobile){
-      const tip=j.z===TOWN||j.z===VAULT?'A D 移动    空格 跳跃    F 互动    C 摸猫    R 问路':'A D 移动   空格 跳跃   F 互动   J 连击   K 闪身   L 面技';
+      const tip=j.z===TOWN||j.z===VAULT?'A D 移动    空格 跳跃    F 互动    C 摸猫    R 问路':'A D 移动  空格 跳  F 互动  U 挑 / 砸  J 连击  K 闪  L 技';
       this.tag(tip,320,342,403,'#ffeabe',12);
     }
     if(mobile)for(const [key] of controls){
@@ -274,7 +274,8 @@ class Scene {
       this.circle(x,y,r+2,'#09061be6');this.circle(x,y,r,held?'#fff6b5':'#ffce66');
       this.circle(x,y,r-2,held?'#bc4c26':'#111329ed');
       const col=held?paper:amber;
-      if(key==='left'||key==='right'||key==='jump'){
+      if(key==='rise')this.text(p.grounded?'挑':'砸',x,y,15,amber);
+      else if(key==='left'||key==='right'||key==='jump'){
         g.save();g.translate(x,y);g.rotate(key==='left'?Math.PI:key==='jump'?-Math.PI/2:0);
         for(let n=-9;n<=9;n++)this.rect(5-Math.abs(n),n,5,2,col);
         g.restore();
@@ -374,7 +375,7 @@ class Scene {
     if(state==='defeat'||state==='pause') {
       this.box(155,65,330,230);
       this.text(state==='pause'?'暂 歇':'歇一歇',320,102,27,amber);
-      const info=j.ruins?(mobile?['按住方向攀爬，跳起后贴墙再跳','长按破墙，按机关旁的提示互动']:['A D 移动　W S 攀梯　空格跳　K 冲刺','J 破墙　F 互动　Tab 路线　M 舆图']):j.river?['滑动水面或用方向键掌舵','绕过礁石，点亮九盏灯开启竞渡']:state==='defeat'?['守卫可以绕过，手艺和发现仍保留','回到入口，恢复全部体力']:mobile?
+      const info=j.ruins?(mobile?['按方向攀爬或潜水，点青鱼灯飞跃','挑空接击，空中点砸，冲后点击突刺']:['W S 爬梯　空格跳　E 飞索　F 互动　Q 换面','U 挑 / 砸　J 连击　K 闪身　L 面技　C 摸狮']):j.river?['滑动水面或用方向键掌舵','绕过礁石，点亮九盏灯开启竞渡']:state==='defeat'?['守卫可以绕过，手艺和发现仍保留','回到入口，恢复全部体力']:mobile?
         ['左右移动，按 ↑ 起跳，靠近后点交互','拳头连击，双箭头闪身，旋涡施展面技']:
         ['A D 移动　空格起跳　S 下落　F 交互','J 连击　K 闪身　L 面技　M 舆图'];
       info.forEach((s,i)=>this.text(s,320,141+i*24,14,paper,302));
